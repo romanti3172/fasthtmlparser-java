@@ -19,12 +19,12 @@ The whole API is ported: the parser, attributes, HTML5 entities, visible text an
 <dependency>
   <groupId>io.github.romanti3172</groupId>
   <artifactId>fasthtmlparser</artifactId>
-  <version>0.1.4</version>
+  <version>0.1.5</version>
 </dependency>
 ```
 
 ```kotlin
-implementation("io.github.romanti3172:fasthtmlparser:0.1.4")
+implementation("io.github.romanti3172:fasthtmlparser:0.1.5")
 ```
 
 No dependencies. Java 17 or later. Module name `io.github.romanti3172.fasthtmlparser`.
@@ -177,5 +177,10 @@ version is new, runs the tests again, signs the artifacts and publishes them to 
 
 ## License
 
-Source-available, not OSI open source: free for individuals and companies with annual revenue below USD 1,000,000
-and fewer than 100 people; a one-time commercial license above that. See [LICENSE.md](LICENSE.md).
+Same terms as [z3l.FastHtmlParser](https://github.com/romanti3172/z3l.FastHtmlParser): the
+[PolyForm Small Business License 1.0.0](https://polyformproject.org/licenses/small-business/1.0.0)
+(SPDX `PolyForm-Small-Business-1.0.0`), free for individuals and for companies with fewer than 100 people and
+under about USD 1 million revenue, including commercial use; see [LICENSE.md](LICENSE.md).
+Larger companies need a one-time [commercial license](https://github.com/romanti3172/z3l.FastHtmlParser/blob/main/COMMERCIAL-LICENSE.md)
+(USD 1,000, all z3l libraries): [pricing](https://fasthtmlparser.com/#pricing).
+Source-available, not an OSI open-source license.
