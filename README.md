@@ -11,7 +11,7 @@ becomes a flat list of tags that hold only positions in the source. Text, attrib
 ask for them, and the values are substrings of the page.
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
-`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms and HTML to Markdown. There are also ports for
+`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown and the HTML sanitizer. There are also ports for
 [Go](https://github.com/romanti3172/fasthtmlparser), [JavaScript](https://github.com/romanti3172/fasthtmlparser-js),
 [Rust](https://github.com/romanti3172/fasthtmlparser-rs) and [Python](https://github.com/romanti3172/fasthtmlparser-py).
 
@@ -192,6 +192,43 @@ page URL and makes the links absolute, which the others do not do:
 | books, 51 KB | **227 μs** | **128 KB** | 3.58 ms | 1.4 MB | 16.32 ms | 10.7 MB |
 | books x10, 510 KB | **2.27 ms** | **1.2 MB** | 36.75 ms | 13.5 MB | 731.87 ms | 192.8 MB |
 
+## Sanitizing HTML
+
+`sanitize()` makes untrusted HTML (comments, posts, e-mails, scraped pages) safe to put in a page. The output is the
+same, byte for byte, as `Sanitize()` of the .NET version.
+
+```java
+String safe = Html.sanitize("<p onclick=\"steal()\">Hi <script>alert(1)</script></p>");   // "<p>Hi </p>"
+
+SanitizeOptions options = new SanitizeOptions().linkRel("nofollow noopener");   // every link gets this rel
+options.allowedAttributes().remove("style");
+options.allowedTags().add("iframe");                                             // video embeds
+options.removedWithContent().remove("iframe");
+String comment = HtmlDocument.parse(html, "https://example.com/post/1").sanitize(options);   // relative links made absolute
+String part = doc.cssFirst("article").sanitize();                                // one part of a page
+```
+
+- Only the allowed tags, attributes, URL schemes (`http`, `https`, `mailto`, `tel`, relative) and CSS properties
+  with plain values are kept; every set of `SanitizeOptions` can be changed in place and ignores case. A tag that is
+  not allowed is left out and its text stays; `script`, `style`, form controls, frames and media go with their content.
+- Never kept, whatever the options say: event handlers, `srcdoc`, `script`, `style`, `template`, `noscript`, `svg`,
+  `math` and the other tags whose content a browser does not read as HTML. Hidden schemes (`JaVaScRiPt:`,
+  `jav&#x09;ascript:`, entities, control chars) are found; CSS with `url(`, `expression` or escapes is dropped.
+- The result is written anew: lower-case tags, attributes in double quotes, every text and value escaped, every
+  element closed and the end tags a browser would imply written where it would imply them. On random broken markup
+  jsoup (an HTML5 parser that builds the tree as browsers do) finds only allowed elements and attributes in the
+  result, and sanitizing it again changes nothing (`SanitizerTest`).
+- One pass over the parsed tags, linear time on any markup (100,000 nested `div`s, thousands of unclosed tags).
+
+API: `HtmlDocument.sanitize()`, `HtmlNode.sanitize()` (the tag with its content; the tag itself only when it is
+allowed), each also with `SanitizeOptions`, and `Html.sanitize(html)` for a fragment (null for null, "" for "";
+relative links stay as written). `SanitizeOptions`: the sets `allowedTags()`, `allowedAttributes()`,
+`urlAttributes()`, `allowedSchemes()`, `allowedCssProperties()`, `removedWithContent()` (defaults in
+`SanitizeOptions.DEFAULT_TAGS` and the like), and `allowDataAttributes(boolean)`, `allowDataImages(boolean)`
+(`data:image/png` and the like in `img src`), `absoluteUrls(boolean)` (default true), `linkRel(String)`.
+
+SANITIZE_BENCH
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -212,10 +249,15 @@ page cut off, and copies saved with CR LF and with a lone CR.
   form (204) with its action, method, enctype, controls, fields and the fields with each control as the submitter,
   and `form()` of every tag (873 tags with a form); `markdown()` of every page with the page URL, without links and
   images, with links only, of the source alone (`Html.toMarkdown`) and of up to six parts of the page (articles,
-  tables, lists, quotes, code blocks, forms, paragraphs) with and without links. The data is in `testdata/features`.
+  tables, lists, quotes, code blocks, forms, paragraphs) with and without links; `sanitize()` of every page with the
+  default options and with the two option sets of the conformance tool (every switch of `SanitizeOptions`), of the
+  source alone (`Html.sanitize`) and of up to six parts of the page. The data is in `testdata/features`.
 - `MarkdownTest` and `MarkdownHardeningTest`: the cases of the .NET Markdown tests, the saved Markdown of the 14
   fixture pages, and hostile markup (100,000 nested quotes, lists, bold, tables; huge `colspan` / `rowspan`) converted
   in linear time.
+- `SanitizerTest` and `SanitizerHardeningTest`: the cases of the .NET sanitizer tests (XSS vectors, URLs, CSS,
+  options), random broken markup read back by jsoup, idempotence on every conformance page, and hostile markup
+  sanitized in linear time.
 
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
@@ -260,6 +302,7 @@ mvn verify                                               # tests, jar, sources a
 java tools/Gen.java ../z3l.FastHtmlParser/src/z3l.FastHtmlParser   # tag, attribute and entity tables, shortcuts
 cd bench && mvn -q compile exec:java                     # benchmarks (after mvn install -DskipTests)
 cd bench && mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   # HTML to Markdown
+cd bench && mvn -q compile exec:java -Dexec.mainClass=bench.SanitizeBench   # HTML sanitizer
 ```
 
 Releases: bump `version` in `pom.xml`, commit, and push a tag `v<version>`. The `Publish` workflow checks that the
@@ -268,7 +311,8 @@ version is new, runs the tests again, signs the artifacts and publishes them to 
 - `Parser.java`: the scanner and the HTML5 optional-end-tag rules (port of `ParsingCore.cs`)
 - `Attrs.java`, `Decode.java`, `Text.java`, `TextLines.java`: attributes, character references, visible text, text with line breaks
 - `HtmlDocument.java`, `HtmlNode.java`, `Query.java`: search, navigation and the generated shortcuts; `Links.java`: href / src
-- `CssQuery.java`: CSS selectors; `XPathQuery.java`: XPath 1.0; `Markdown.java`: HTML to Markdown (port of `MarkdownConverter`)
+- `CssQuery.java`: CSS selectors; `XPathQuery.java`: XPath 1.0; `Markdown.java`: HTML to Markdown (port of `MarkdownConverter`);
+  `Sanitizer.java`: the HTML sanitizer (port of `SanitizerWriter` and `SanitizerPolicy`)
 - `Tag.java`, `Attr.java`, `Entities.java`: generated by `tools/Gen.java` from the C# sources
 - `bench/`: benchmarks in their own Maven project, so the library has no dependencies
 

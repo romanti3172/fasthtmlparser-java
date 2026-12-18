@@ -6,7 +6,8 @@
 
   <!-- Benchmarks against other Java HTML parsers. Install the library first (mvn install -DskipTests in ..), then:
        mvn -q compile exec:java
-       mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   (HTML to Markdown) -->
+       mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   (HTML to Markdown)
+       mvn -q compile exec:java -Dexec.mainClass=bench.SanitizeBench   (HTML sanitizer) -->
   <groupId>io.github.romanti3172</groupId>
   <artifactId>fasthtmlparser-bench</artifactId>
   <version>0</version>
@@ -54,6 +55,12 @@
       <groupId>io.github.furstenheim</groupId>
       <artifactId>copy_down</artifactId>
       <version>1.1</version>
+    </dependency>
+    <!-- SanitizeBench -->
+    <dependency>
+      <groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
+      <artifactId>owasp-java-html-sanitizer</artifactId>
+      <version>20240325.1</version>
     </dependency>
   </dependencies>
 

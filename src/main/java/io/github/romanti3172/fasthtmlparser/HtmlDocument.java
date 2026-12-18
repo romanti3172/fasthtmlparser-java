@@ -214,6 +214,31 @@ public final class HtmlDocument implements Iterable<HtmlNode> {
         return Markdown.convert(this, options);
     }
 
+    /**
+     * The page made safe to put in another page (comments, posts, e-mails, scraped content): only the allowed tags,
+     * attributes, URL schemes and CSS properties are kept, see {@link SanitizeOptions}.
+     * <ul>
+     * <li>The result is written anew, never copied: kept tags by their lower-case names with their kept attributes in
+     * double quotes, text and attribute values decoded and escaped, every opened element closed. Comments, end tags
+     * without a start and broken markup give nothing.</li>
+     * <li>Scripts, event handlers ({@code on*}), {@code javascript:} and other URLs with a scheme that is not allowed,
+     * CSS with {@code url()} or {@code expression()}, {@code svg}, {@code math}, {@code style}, {@code template} and
+     * the other tags whose content a browser does not read as HTML are never written.</li>
+     * <li>A tag that is not allowed is left out and its text stays; script, style, form controls, frames, media and
+     * the like are left out with their content ({@link SanitizeOptions#removedWithContent()}).</li>
+     * <li>With a page URL ({@code HtmlDocument.parse(html, url)}) relative links and images are made absolute.</li>
+     * </ul>
+     * One pass over the tags as the parser recorded them; the time grows linearly with the size of the HTML.
+     */
+    public String sanitize() {
+        return Sanitizer.sanitize(this, null);
+    }
+
+    /** {@link #sanitize()} with options: {@code doc.sanitize(new SanitizeOptions().linkRel("nofollow noopener"))}. */
+    public String sanitize(SanitizeOptions options) {
+        return Sanitizer.sanitize(this, options);
+    }
+
     // What a plain relative link is put after to make it absolute: "https://example.com" for "/a/b" and
     // "https://example.com/dir/" for "a/b" (null when that does not hold). Made once per document, by resolving two
     // links in the usual way; a race only makes the same strings twice.

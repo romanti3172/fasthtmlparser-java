@@ -55,6 +55,13 @@
       <version>${junit.version}</version>
       <scope>test</scope>
     </dependency>
+    <!-- tests only: an HTML5 parser that reads the sanitized result as a browser does -->
+    <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+      <version>1.21.1</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>

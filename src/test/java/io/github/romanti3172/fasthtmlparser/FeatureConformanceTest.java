@@ -113,6 +113,58 @@ class FeatureConformanceTest {
         return d;
     }
 
+    /** Sanitize(): every field byte for byte (default options, SanitizeA, SanitizeB, no page URL, scopes). */
+    @TestFactory
+    @SuppressWarnings("unchecked")
+    Stream<DynamicTest> sanitize() throws IOException {
+        return pages().stream().map(page -> DynamicTest.dynamicTest(page[1].getFileName().toString(), () -> {
+            String source = Files.readString(page[0], StandardCharsets.UTF_8);
+            Map<String, Object> want = (Map<String, Object>) ((Map<String, Object>) MiniJson.parse(
+                Files.readString(page[1], StandardCharsets.UTF_8))).get("sanitize");
+            Map<String, Object> got = sanitizeDump(HtmlDocument.parse(source, ConformanceTest.PAGE_URL), source);
+            List<String> problems = new ArrayList<>();
+            for (String field : Arrays.asList("page", "pageA", "pageB", "text", "scopes")) {
+                if (want == null || !want.containsKey(field)) {
+                    problems.add("sanitize." + field + ": missing in the expected data");
+                } else if (!java.util.Objects.equals(got.get(field), want.get(field))) {
+                    problems.add("sanitize." + field + ":\n" + firstDifference(String.valueOf(got.get(field)), String.valueOf(want.get(field))));
+                }
+            }
+            assertTrue(problems.isEmpty(), String.join("\n", problems));
+        }));
+    }
+
+    /** SanitizeA() of Features.cs: every switch of SanitizeOptions is used by A or B. */
+    static SanitizeOptions sanitizeA() {
+        SanitizeOptions options = new SanitizeOptions().linkRel("nofollow noopener");
+        options.allowedAttributes().remove("style");
+        options.allowedTags().add("iframe");
+        options.removedWithContent().remove("iframe");
+        options.allowedSchemes().add("ftp");
+        options.allowedCssProperties().remove("color");
+        return options;
+    }
+
+    /** SanitizeB() of Features.cs. */
+    static SanitizeOptions sanitizeB() {
+        return new SanitizeOptions().allowDataAttributes(true).allowDataImages(true).absoluteUrls(false);
+    }
+
+    static Map<String, Object> sanitizeDump(HtmlDocument doc, String source) {
+        List<Object> scopes = new ArrayList<>();
+        List<HtmlNode> parts = doc.css(SCOPES);
+        for (HtmlNode t : parts.subList(0, Math.min(6, parts.size()))) {
+            scopes.add(Arrays.asList((long) t.index(), t.sanitize()));
+        }
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("page", doc.sanitize());
+        d.put("pageA", doc.sanitize(sanitizeA()));
+        d.put("pageB", doc.sanitize(sanitizeB()));
+        d.put("text", Html.sanitize(source));
+        d.put("scopes", scopes);
+        return d;
+    }
+
     /** Where two texts part, with some context. */
     static String firstDifference(String got, String want) {
         int i = 0;
