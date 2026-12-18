@@ -125,6 +125,17 @@ final class ArticleExtractor {
     private static final int IN_CODE = 2;
     private static final int IN_FIGURE = 4;
 
+    // the patterns matched on the class and id of each element, worked out once: 2 bits per pattern (known, matched)
+    private final int[] matched;
+    private static final int M_UNLIKELY = 0;
+    private static final int M_MAYBE_CANDIDATE = 1;
+    private static final int M_BYLINE = 2;
+    private static final int M_SHARE = 3;
+    private static final int M_NEGATIVE_CLASS = 4;
+    private static final int M_POSITIVE_CLASS = 5;
+    private static final int M_NEGATIVE_ID = 6;
+    private static final int M_POSITIVE_ID = 7;
+
     private Metadata metadata;
     private boolean[] dataTables; // of the current attempt
     private String pageByline; // the byline found in the page by the first attempt that found one
@@ -149,6 +160,7 @@ final class ArticleExtractor {
         this.attributes = new byte[count];
         this.ancestors = new byte[count];
         this.tableHints = new byte[count];
+        this.matched = new int[count];
         readAttributes();
     }
 
@@ -172,10 +184,10 @@ final class ArticleExtractor {
     static boolean isProbablyReadable(HtmlDocument document, int minContentLength, double minScore) {
         HtmlNode[] data = document.nodes;
         int count = data.length;
-        Set<Integer> withBr = new HashSet<>();
+        boolean[] withBr = new boolean[count];
         for (int i = 0; i < count; i++) {
             HtmlNode node = data[i];
-            if (node.key == BR && node.parentIndex >= 0 && data[node.parentIndex].key == DIV) withBr.add(node.parentIndex);
+            if (node.key == BR && node.parentIndex >= 0 && data[node.parentIndex].key == DIV) withBr[node.parentIndex] = true;
         }
 
         double score = 0;
@@ -185,15 +197,15 @@ final class ArticleExtractor {
         for (int i = 0; i < count; i++) {
             HtmlNode node = data[i];
             int key = node.key;
-            if (!(key == P || key == PRE || key == ARTICLE || withBr.contains(i))) continue;
+            if (!(key == P || key == PRE || key == ARTICLE || withBr[i])) continue;
 
             if (hasAttribute(node, "hidden")) continue;
             if (equalsOrdinalIgnoreCase(Chars.trimSpace(node.attr("aria-hidden")), "true")
                 && !node.attr("class").contains("fallback-image")) continue;
-            if (HIDDEN_STYLE.matcher(node.attr("style")).find()) continue;
+            if (isHiddenStyle(node.attr("style"))) continue;
 
             String match = node.attr("class") + " " + node.attr("id");
-            if (UNLIKELY.matcher(match).find() && !MAYBE_CANDIDATE.matcher(match).find()) continue;
+            if (containsAny(match, UNLIKELY_WORDS) && !containsAny(match, MAYBE_CANDIDATE_WORDS)) continue;
 
             if (key == P) {
                 boolean inItem = false;
@@ -411,7 +423,7 @@ final class ArticleExtractor {
                 } else if (regionEqualsOrdinalIgnoreCase(source, ns, nl, "aria-hidden")) {
                     if (equalsOrdinalIgnoreCase(Chars.trimSpace(value), "true")) flags |= HIDDEN;
                 } else if (regionEqualsOrdinalIgnoreCase(source, ns, nl, "style")) {
-                    if (HIDDEN_STYLE.matcher(decode(value)).find()) flags |= HIDDEN;
+                    if (isHiddenStyle(decode(value))) flags |= HIDDEN;
                 } else if (regionEqualsOrdinalIgnoreCase(source, ns, nl, "role")) {
                     String role = Chars.trimSpace(value);
                     for (String unlikely : UNLIKELY_ROLES) {
@@ -458,15 +470,50 @@ final class ArticleExtractor {
         int weight = 0;
         String c = classes[i];
         if (c != null && !c.isEmpty()) {
-            if (NEGATIVE.matcher(c).find()) weight -= 25;
-            if (POSITIVE.matcher(c).find()) weight += 25;
+            if (matches(i, M_NEGATIVE_CLASS)) weight -= 25;
+            if (matches(i, M_POSITIVE_CLASS)) weight += 25;
         }
         String id = ids[i];
         if (id != null && !id.isEmpty()) {
-            if (NEGATIVE.matcher(id).find()) weight -= 25;
-            if (POSITIVE.matcher(id).find()) weight += 25;
+            if (matches(i, M_NEGATIVE_ID)) weight -= 25;
+            if (matches(i, M_POSITIVE_ID)) weight += 25;
         }
         return weight;
+    }
+
+    /** Whether the pattern matches the class and id of element i (or its class, or its id), worked out once. */
+    private boolean matches(int i, int pattern) {
+        int bits = matched[i] >>> (2 * pattern);
+        if ((bits & 1) != 0) return (bits & 2) != 0;
+        boolean result;
+        switch (pattern) {
+            case M_UNLIKELY:
+                result = containsAny(matchString(i), UNLIKELY_WORDS);
+                break;
+            case M_MAYBE_CANDIDATE:
+                result = containsAny(matchString(i), MAYBE_CANDIDATE_WORDS);
+                break;
+            case M_BYLINE:
+                result = containsAny(matchString(i), BYLINE_WORDS);
+                break;
+            case M_SHARE:
+                result = lowerAscii(matchString(i)).contains("share") && SHARE.matcher(matchString(i)).find();
+                break;
+            case M_NEGATIVE_CLASS:
+                result = isNegative(classes[i]);
+                break;
+            case M_POSITIVE_CLASS:
+                result = containsAny(classes[i], POSITIVE_WORDS);
+                break;
+            case M_NEGATIVE_ID:
+                result = isNegative(ids[i]);
+                break;
+            default:
+                result = containsAny(ids[i], POSITIVE_WORDS);
+                break;
+        }
+        matched[i] |= (result ? 3 : 1) << (2 * pattern);
+        return result;
     }
 
     // ----- what is left out -----
@@ -506,7 +553,7 @@ final class ArticleExtractor {
             if (key == HTML || key == HEAD) continue;
 
             if (lookForByline && node.end - node.start <= SHORT_ELEMENT_CHARS
-                && ((attributes[i] & AUTHOR_MARK) != 0 || (classes[i] != null || ids[i] != null) && BYLINE.matcher(matchString(i)).find())) {
+                && ((attributes[i] & AUTHOR_MARK) != 0 || (classes[i] != null || ids[i] != null) && matches(i, M_BYLINE))) {
                 // Readability measures textContent with its whitespace, only trimmed: a block laid out over
                 // many indented lines is no byline
                 int rawLength = rawTextLength(document, i);
@@ -546,8 +593,7 @@ final class ArticleExtractor {
                 }
 
                 if (key != A && (ancestors[i] & (IN_TABLE | IN_CODE)) == 0 && (classes[i] != null || ids[i] != null)) {
-                    String match = matchString(i);
-                    if (UNLIKELY.matcher(match).find() && !MAYBE_CANDIDATE.matcher(match).find()) {
+                    if (matches(i, M_UNLIKELY) && !matches(i, M_MAYBE_CANDIDATE)) {
                         excluded[i] = true;
                         continue;
                     }
@@ -1069,7 +1115,7 @@ final class ArticleExtractor {
                 continue;
             }
 
-            if ((classes[i] != null || ids[i] != null) && stats.text[i] < 500 && SHARE.matcher(matchString(i)).find()) {
+            if ((classes[i] != null || ids[i] != null) && stats.text[i] < 500 && matches(i, M_SHARE)) {
                 clean[i] = true;
                 continue;
             }
@@ -1595,21 +1641,69 @@ final class ArticleExtractor {
     private static final String W = "\\p{L}\\p{Mn}\\p{Nd}\\p{Pc}";
     private static final String K = "[k\\u212A]";
 
-    private static final Pattern UNLIKELY = Pattern.compile(
-        "-ad-|ai2html|banner|breadcrumbs|combx|comment|community|cover-wrap|disqus|extra|footer|gdpr|header|legends|menu|"
-            + "related|remark|replies|rss|shoutbox|sidebar|s" + K + "yscraper|social|sponsor|supplemental|ad-brea" + K
-            + "|agegate|pagination|pager|popup|yom-remote", IGNORE_CASE);
 
-    private static final Pattern MAYBE_CANDIDATE = Pattern.compile("and|article|body|column|content|main|mathjax|shadow", IGNORE_CASE);
 
-    private static final Pattern POSITIVE = Pattern.compile(
-        "article|body|content|entry|hentry|h-entry|main|page|pagination|post|text|blog|story", IGNORE_CASE);
 
-    private static final Pattern NEGATIVE = Pattern.compile(
-        "-ad-|hidden|^hid$| hid$| hid |^hid |banner|combx|comment|com-|contact|footer|gdpr|masthead|media|meta|outbrain|"
-            + "promo|related|scroll|share|shoutbox|sidebar|s" + K + "yscraper|sponsor|shopping|tags|widget", IGNORE_CASE);
 
-    private static final Pattern BYLINE = Pattern.compile("byline|author|dateline|writtenby|p-author", IGNORE_CASE);
+
+    // Readability's patterns that are words to look for, case ignored (searched by containsAny)
+    private static final String[] UNLIKELY_WORDS = {
+        "-ad-", "ai2html", "banner", "breadcrumbs", "combx", "comment", "community", "cover-wrap", "disqus", "extra",
+        "footer", "gdpr", "header", "legends", "menu", "related", "remark", "replies", "rss", "shoutbox", "sidebar",
+        "skyscraper", "social", "sponsor", "supplemental", "ad-break", "agegate", "pagination", "pager", "popup", "yom-remote"};
+    private static final String[] MAYBE_CANDIDATE_WORDS = {"and", "article", "body", "column", "content", "main", "mathjax", "shadow"};
+    private static final String[] POSITIVE_WORDS = {
+        "article", "body", "content", "entry", "hentry", "h-entry", "main", "page", "pagination", "post", "text", "blog", "story"};
+    // and "^hid$| hid$| hid |^hid ", see isNegative
+    private static final String[] NEGATIVE_WORDS = {
+        "-ad-", "hidden", "banner", "combx", "comment", "com-", "contact", "footer", "gdpr", "masthead", "media", "meta",
+        "outbrain", "promo", "related", "scroll", "share", "shoutbox", "sidebar", "skyscraper", "sponsor", "shopping", "tags", "widget"};
+    private static final String[] BYLINE_WORDS = {"byline", "author", "dateline", "writtenby", "p-author"};
+
+    /**
+     * Whether s holds one of the words (lower-case ASCII): the regular expression "word1|word2|..." with .NET's
+     * IgnoreCase | CultureInvariant, which takes ASCII letters in either case and the Kelvin sign as a 'k'.
+     */
+    private static boolean containsAny(String s, String[] words) {
+        String lowered = lowerAscii(s);
+        for (String word : words) {
+            if (lowered.contains(word)) return true;
+        }
+        return false;
+    }
+
+    /** Readability's negative pattern on a class or an id. */
+    private static boolean isNegative(String s) {
+        if (containsAny(s, NEGATIVE_WORDS)) return true;
+        String l = lowerAscii(s);
+        if (!l.contains("hid")) return false;
+        // ^hid$| hid$| hid |^hid ($: the end, or before a final "\n")
+        String e = l.endsWith("\n") ? l.substring(0, l.length() - 1) : l;
+        return l.equals("hid") || e.equals("hid") || l.endsWith(" hid") || e.endsWith(" hid") || l.contains(" hid ") || l.startsWith("hid ");
+    }
+
+    /** display: none or visibility: hidden (the words looked for first: most styles have neither). */
+    private static boolean isHiddenStyle(String style) {
+        if (style.isEmpty()) return false;
+        String l = lowerAscii(style);
+        return (l.contains("display") || l.contains("visibility")) && HIDDEN_STYLE.matcher(style).find();
+    }
+
+    private static String lowerAscii(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || c == '\u212A') {
+                char[] chars = s.toCharArray();
+                for (int k = i; k < chars.length; k++) {
+                    char x = chars[k];
+                    if (x >= 'A' && x <= 'Z') chars[k] = (char) (x + 32);
+                    else if (x == '\u212A') chars[k] = 'k';
+                }
+                return new String(chars);
+            }
+        }
+        return s;
+    }
 
     // (\b|_)(share|sharedaddy)(\b|_): .NET's \b also takes U+200C and U+200D as word chars
     private static final Pattern SHARE = Pattern.compile(

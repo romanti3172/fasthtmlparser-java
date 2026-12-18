@@ -11,7 +11,7 @@ becomes a flat list of tags that hold only positions in the source. Text, attrib
 ask for them, and the values are substrings of the page.
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
-`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown, the HTML sanitizer and JSON-LD structured data. There are also ports for
+`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown, the HTML sanitizer, JSON-LD structured data and article extraction (Readability). There are also ports for
 [Go](https://github.com/romanti3172/fasthtmlparser), [JavaScript](https://github.com/romanti3172/fasthtmlparser-js),
 [Rust](https://github.com/romanti3172/fasthtmlparser-rs) and [Python](https://github.com/romanti3172/fasthtmlparser-py).
 
@@ -300,6 +300,54 @@ expression with Jackson. They only trim the block and take off CDATA (Jackson al
 The regular expression allocates little but scans the whole page for every block and repairs nothing; the full
 output, with four more pages, is in `bench-results.md`.
 
+## Article extraction
+
+`article()` finds the main content of a page, by the method of Mozilla's Readability (the reader view of Firefox):
+the article without the menus, sidebars, comments, ads and footers around it, with its metadata. The result is the
+same as `Article()` of the .NET version.
+
+```java
+HtmlDocument doc = HtmlDocument.parse(html, "https://example.com/news/2026/11/foxes");
+
+if (doc.isProbablyReadable()) {                         // the quick test passes over lists and search pages
+    ReadableArticle article = doc.article();            // null when no text is found
+    if (article != null) {
+        System.out.println(article.title() + " by " + article.byline() + ", " + article.publishedTime());
+        String markdown = article.markdown();           // for a language model
+        String clean = article.content();               // clean HTML, safe to show
+    }
+}
+```
+
+- `title()`, `byline()`, `excerpt()`, `siteName()`, `publishedTime()`, `image()` from JSON-LD, Open Graph, Twitter and
+  Dublin Core metadata, or from the page itself (`<title>` without the site name, a byline, the first paragraph);
+  `language()` from `<html lang>`. A missing value is null.
+- `content()` is the article as clean HTML, written by `sanitize()`: paragraphs, headings, lists, tables of data,
+  links, images (lazy ones from `data-src`) and code, absolute with the page URL; `markdown()` and `textContent()` are
+  made from it, `length()` is the length of the text.
+- The page is not changed: what Readability removes is marked in the tag list and the text is counted in one pass;
+  linear time on any markup. On the 130 test pages of Mozilla Readability the text of the article matches the expected
+  one at 0.99 (mean F1 by words), and 498 of 502 metadata fields are the same.
+
+API: `HtmlDocument.article()`, `HtmlDocument.isProbablyReadable()` and `isProbablyReadable(minContentLength,
+minScore)` (a paragraph counts from 140 chars, the page is readable past a score of 20), `Html.article(html, url)`,
+`Html.isProbablyReadable(html)` (the .NET `Readability.Parse` / `Readability.IsProbablyReadable`).
+
+Article of a page, from the HTML to the clean article and its metadata (`bench/ReadabilityBench`, Java 21, median time
+per call and the memory allocated per call) against Readability4J, Readability.js ported to Kotlin on jsoup:
+
+| Article of a page | fasthtmlparser | memory | Readability4J | memory |
+|---|---:|---:|---:|---:|
+| Ars Technica, 54 KB | **620 μs** | 282 KB | 7.14 ms (12x) | 1.6 MB |
+| Medium, 116 KB | **1.65 ms** | 612 KB | 26.38 ms (16x) | 7.2 MB |
+| Wikipedia, 238 KB | **5.42 ms** | 2.7 MB | 61.58 ms (11x) | 19.2 MB |
+| BBC, 257 KB | **1.71 ms** | 654 KB | 20.40 ms (12x) | 6.0 MB |
+| New York Times, 301 KB | **2.12 ms** | 1.0 MB | 26.36 ms (12x) | 7.2 MB |
+| all 130 test pages, 24.4 MB | **239 ms** | 84 MB | 2,579 ms (11x) | 902 MB |
+
+`isProbablyReadable()` of all 130 pages takes 57 ms with the parse (the parse alone 48 ms). The full output is in
+`bench-results.md`.
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -324,8 +372,13 @@ page cut off, and copies saved with CR LF and with a lone CR.
   default options and with the two option sets of the conformance tool (every switch of `SanitizeOptions`), of the
   source alone (`Html.sanitize`) and of up to six parts of the page; `jsonLd()` of every page (60 items with their
   types, id, position and value compared as JSON with numbers as text, every getter of every property, the positions
-  of the 8 blocks that cannot be read, `findAll` of every type and `findById` of every id on the page). The data is in
+  of the 8 blocks that cannot be read, `findAll` of every type and `findById` of every id on the page);
+  `isProbablyReadable()` and `article()` of every page (345 articles, every field byte for byte). The data is in
   `testdata/features`.
+- `ArticleTest`: `article()` of the 130 test pages of Mozilla Readability, every field byte for byte against .NET
+  (`testdata/features/expected-articles`; the pages stay in github.com/mozilla/readability: clone it and set
+  `FHP_READABILITY_PAGES` to its `test/test-pages`, as CI does), the cases of the .NET article tests, and hostile
+  markup read in linear time.
 - `MarkdownTest` and `MarkdownHardeningTest`: the cases of the .NET Markdown tests, the saved Markdown of the 14
   fixture pages, and hostile markup (100,000 nested quotes, lists, bold, tables; huge `colspan` / `rowspan`) converted
   in linear time.
@@ -339,7 +392,8 @@ All pass, with one documented exception: on the page nested 600 levels deep, whe
 order of an unstable sort.
 
 Positions (`start()`, `end()`) are UTF-16 indexes into the source, as in Java strings and in .NET. Intended
-differences: `textLineBreaks()` joins lines with `"\n"` on every OS (.NET uses `Environment.NewLine`), and a missing
+differences: `textLineBreaks()` and `ReadableArticle.textContent()` join lines with `"\n"` on every OS (.NET uses
+`Environment.NewLine`, so its `Length` counts 2 for each line break on Windows), and a missing
 value is `""` where .NET returns null. Links resolved against the page are written as .NET's `System.Uri` writes them
 (host in lower case, no default port, readable escapes); absolute links are returned as written.
 
