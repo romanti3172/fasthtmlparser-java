@@ -68,6 +68,7 @@ doc.findByNameClass("my-widget", "x"); // any name works as a string
 tag.text();             // visible text, entities decoded
 tag.textLineBreaks();   // <br> and block elements → new line, <p> and headings → paragraph
 tag.attr(Attr.DATA_SRC); // decoded value; attrRaw(): as written; hasAttr(), attrs()
+for (TagAttribute a : tag.attributes()) { a.name(); a.value(); } // all, as a browser reads them
 tag.href();             // absolute URL, resolved against the page URL; src() for src
 tag.hrefMailTo();       // the address of a mailto: link; hrefTelephone() for tel:
 tag.source();           // the opening tag without '<' and '>'
@@ -78,6 +79,10 @@ tag.parent(); tag.children(); tag.nextSibling(); tag.previousSibling(); tag.next
 tag.parentMatching(Query.by(Tag.TABLE));
 tag.textAfterUntil(Query.by(Tag.BR)); // the source between the tag and the next <br>
 ```
+
+`attributes()` gives every attribute in source order as a browser reads it: names in lower case, values decoded, of
+duplicate names only the first (`<a id=1 ID=2>` has one id, `1`); `body()` is the value as written, `hasValue()` false
+for `<input disabled>`. `attrs()` gives the names and values exactly as written.
 
 Queries: `Query.by(Tag.DIV)`, `Query.by("custom-tag")` or `Query.any()`, then `.hasClass`, `.id`, `.attr`, `.text`,
 `.idStartsWith`, `.textStartsWith`, `.body`, `.bodyStartsWith`, `.source`. Queries are immutable. `Tag` (an enum) and
@@ -105,6 +110,33 @@ Parsing follows what a browser makes of the page where it matters for scraping: 
 named entities, CR LF read as LF. XML documents (RSS, Atom, sitemaps) are parsed by XML rules. Not done: full HTML5
 tree construction (no implied `<tbody>` or `<html>`), and documents are read-only.
 
+## Forms
+
+`form()` gives the form of a tag (the `<form>` itself, the form a control belongs to, or null), `forms()` all forms of
+the document or inside a tag. `fields()` returns what a browser sends when the form is submitted.
+
+```java
+HtmlForm form = doc.find(Query.by(Tag.FORM).id("form1")).form();
+
+form.action();  // absolute URL
+form.method();  // "get" / "post" / "dialog"
+form.enctype(); // "application/x-www-form-urlencoded" / "multipart/form-data" / "text/plain"
+form.fields();  // [__VIEWSTATE=..., __EVENTVALIDATION=..., txtSearch=phone]
+
+// an ASP.NET postback: send the clicked button too
+HtmlNode button = doc.find(Query.by(Tag.INPUT).attr("name", "btnSearch"));
+String body = HtmlForm.encode(form.fields(button)); // "__VIEWSTATE=...&txtSearch=phone&btnSearch=Search"
+HttpRequest.newBuilder(URI.create(form.action()))
+    .header("Content-Type", "application/x-www-form-urlencoded")
+    .POST(HttpRequest.BodyPublishers.ofString(body));
+```
+
+As in a browser: controls without a name and disabled ones (also inside `<fieldset disabled>`) are left out, a checkbox
+or radio button is sent only when checked (with its value or `on`), a `select` sends its selected option or the first
+enabled one, an option without `value` sends its text, a `textarea` its text, controls outside the form with
+`form="id"` belong to it, line breaks are sent as CR LF, and submit buttons are sent only as the submitter (an image
+button as `name.x=0`, `name.y=0`). File inputs are left out. `controls()` lists the controls of the form.
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -120,6 +152,10 @@ page cut off, and copies saved with CR LF and with a lone CR.
   selectors. Whether each one compiles must be the same (119 are invalid); the 228 XPath and 222 CSS queries that
   compile are run on every page, on the document and from three tags of the page, and every CSS selector is also
   matched against every tag. Selected tags and values must be identical.
+- `FeatureConformanceTest`, the features built on the parser, against z3l.FastHtmlParser 1.9.2 on 613 pages (the 121
+  above and 492 made from the .NET feature tests): `attributes()` of every tag (13,310 tags with attributes), every
+  form (204) with its action, method, enctype, controls, fields and the fields with each control as the submitter,
+  and `form()` of every tag (873 tags with a form). The data is in `testdata/features`.
 
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
