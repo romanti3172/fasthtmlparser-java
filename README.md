@@ -289,7 +289,16 @@ memory allocated per call), against the usual Java way: jsoup finds the blocks a
 expression with Jackson. They only trim the block and take off CDATA (Jackson allows comments and trailing commas);
 `jsonLd()` also repairs, opens `"@graph"` and makes the items.
 
-BENCH_TABLE
+| JSON-LD of a page | fasthtmlparser | memory | jsoup + Jackson | memory | regex + Jackson | memory |
+|---|---:|---:|---:|---:|---:|---:|
+| BBC News, 375 KB | **644 μs** | 115 KB | 5.97 ms | 2.2 MB | 3.58 ms | 4 KB |
+| Nike product page, 797 KB | **1.61 ms** | 315 KB | 10.90 ms | 5.9 MB | 7.44 ms | 123 KB |
+| New York Times, 923 KB | **1.53 ms** | 130 KB | 10.30 ms | 10.0 MB | 8.62 ms | 44 KB |
+| Wikipedia, 1016 KB | **2.16 ms** | 717 KB | 22.40 ms | 4.3 MB | 9.18 ms | 7 KB |
+| The Guardian, 1134 KB | **1.81 ms** | 95 KB | 12.05 ms | 8.8 MB | 9.90 ms | 8 KB |
+
+The regular expression allocates little but scans the whole page for every block and repairs nothing; the full
+output, with four more pages, is in `bench-results.md`.
 
 ## Same results as the .NET version
 

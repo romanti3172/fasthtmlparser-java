@@ -50,3 +50,20 @@ Java 21.0.13 (OpenJDK 64-Bit Server VM); median time per call (parse + sanitize)
 | laptops, 38 KB | 225 μs | 145 KB | 686 μs | 682 KB | 1.70 ms | 674 KB |
 | books, 51 KB | 338 μs | 173 KB | 894 μs | 614 KB | 2.19 ms | 849 KB |
 | books x10, 510 KB | 3.31 ms | 1.6 MB | 8.72 ms | 6.0 MB | 20.82 ms | 8.1 MB |
+
+JSON-LD (`mvn -q compile exec:java -Dexec.mainClass=bench.JsonLdBench -Dpages=...`), HTML to the JSON of its blocks
+(pages of the .NET benchmarks/local folder, third-party, not in the repository):
+
+Java 21.0.13 (OpenJDK 64-Bit Server VM); median time per call (HTML to the JSON of its blocks), and the memory allocated per call
+
+| Page | fasthtmlparser | memory | jsoup + Jackson | memory | regex + Jackson | memory |
+|---|---:|---:|---:|---:|---:|---:|
+| bbc, 375 KB | 644 μs | 115 KB | 5.97 ms | 2.2 MB | 3.58 ms | 4 KB |
+| engadget, 342 KB | 585 μs | 211 KB | 6.05 ms | 1.1 MB | 3.22 ms | 54 KB |
+| guardian-1, 1134 KB | 1.81 ms | 95 KB | 12.05 ms | 8.8 MB | 9.90 ms | 8 KB |
+| nike, 797 KB | 1.61 ms | 315 KB | 10.90 ms | 5.9 MB | 7.44 ms | 123 KB |
+| nytimes-5, 923 KB | 1.53 ms | 130 KB | 10.30 ms | 10.0 MB | 8.62 ms | 44 KB |
+| schema-org-context-object, 449 KB | 794 μs | 319 KB | 5.76 ms | 4.9 MB | 4.30 ms | 174 KB |
+| theverge, 208 KB | 368 μs | 177 KB | 4.02 ms | 1.8 MB | 2.06 ms | 82 KB |
+| wikipedia-2, 1016 KB | 2.16 ms | 717 KB | 22.40 ms | 4.3 MB | 9.18 ms | 7 KB |
+| wikipedia-jsonld, 172 KB | 458 μs | 133 KB | 4.55 ms | 824 KB | 1.60 ms | 4 KB |
