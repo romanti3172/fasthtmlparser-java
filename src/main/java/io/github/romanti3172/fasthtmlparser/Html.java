@@ -55,6 +55,25 @@ public final class Html {
         return html == null || html.isEmpty() ? StructuredData.EMPTY : HtmlDocument.parse(html, url).jsonLd();
     }
 
+    /**
+     * The article of a page given as HTML, with the page URL for absolute links and images (null or "" for none):
+     * {@code HtmlDocument.parse(html, url).article()}, see {@link HtmlDocument#article()}. Null for null or "" and for
+     * a page in which no text was found.
+     */
+    public static ReadableArticle article(String html, String url) {
+        return html == null || html.isEmpty() ? null : HtmlDocument.parse(html, url).article();
+    }
+
+    /** {@link HtmlDocument#isProbablyReadable()} of a page given as HTML; false for null or "". */
+    public static boolean isProbablyReadable(String html) {
+        return html != null && !html.isEmpty() && HtmlDocument.parse(html).isProbablyReadable();
+    }
+
+    /** {@link HtmlDocument#isProbablyReadable(int, double)} of a page given as HTML; false for null or "". */
+    public static boolean isProbablyReadable(String html, int minContentLength, double minScore) {
+        return html != null && !html.isEmpty() && HtmlDocument.parse(html).isProbablyReadable(minContentLength, minScore);
+    }
+
     /** Decodes the HTML character references in text ({@code &amp;amp;}, {@code &amp;#169;}, ...); CR LF and a lone CR become LF. */
     public static String decode(String text) {
         return Decode.decode(text, false);

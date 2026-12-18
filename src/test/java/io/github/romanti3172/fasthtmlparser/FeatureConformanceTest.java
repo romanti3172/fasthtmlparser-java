@@ -202,6 +202,64 @@ class FeatureConformanceTest {
         }));
     }
 
+    /** IsProbablyReadable() and Article(): every field byte for byte. */
+    @TestFactory
+    @SuppressWarnings("unchecked")
+    Stream<DynamicTest> article() throws IOException {
+        return pages().stream().map(page -> DynamicTest.dynamicTest(page[1].getFileName().toString(), () -> {
+            String source = Files.readString(page[0], StandardCharsets.UTF_8);
+            Map<String, Object> want = (Map<String, Object>) MiniJson.parse(Files.readString(page[1], StandardCharsets.UTF_8));
+            List<String> problems = articleProblems(HtmlDocument.parse(source, ConformanceTest.PAGE_URL), want);
+            assertTrue(problems.isEmpty(), String.join("\n", problems));
+        }));
+    }
+
+    static final List<String> ARTICLE_FIELDS = Arrays.asList(
+        "title", "byline", "excerpt", "siteName", "publishedTime", "image", "language", "content", "textContent", "length");
+
+    /**
+     * What differs from the probablyReadable and article of a feature dump. The data was made on Windows, where .NET's
+     * TextContent ends lines with "\r\n" (Features.cs writes them as "\n"): its length counts 2 for each, this port's 1.
+     */
+    @SuppressWarnings("unchecked")
+    static List<String> articleProblems(HtmlDocument doc, Map<String, Object> want) {
+        List<String> problems = new ArrayList<>();
+        if (!want.containsKey("probablyReadable") || !want.containsKey("article")) {
+            problems.add("probablyReadable / article: missing in the expected data");
+            return problems;
+        }
+        boolean readable = doc.isProbablyReadable();
+        if (!want.get("probablyReadable").equals(readable)) problems.add("probablyReadable: java " + readable);
+
+        ReadableArticle article = doc.article();
+        Map<String, Object> w = (Map<String, Object>) want.get("article");
+        if (w == null || article == null) {
+            if (w != null || article != null) problems.add("article: java " + article + ", .net " + (w == null ? null : w.get("title")));
+            return problems;
+        }
+        Map<String, Object> got = new LinkedHashMap<>();
+        got.put("title", article.title());
+        got.put("byline", article.byline());
+        got.put("excerpt", article.excerpt());
+        got.put("siteName", article.siteName());
+        got.put("publishedTime", article.publishedTime());
+        got.put("image", article.image());
+        got.put("language", article.language());
+        got.put("content", article.content());
+        got.put("textContent", article.textContent());
+        got.put("length", (long) article.length());
+        String wantText = (String) w.get("textContent");
+        long newlines = wantText == null ? 0 : wantText.chars().filter(c -> c == '\n').count();
+        for (String field : ARTICLE_FIELDS) {
+            Object wantValue = w.get(field);
+            if (field.equals("length") && wantValue != null) wantValue = (Long) wantValue - newlines;
+            if (!java.util.Objects.equals(got.get(field), wantValue)) {
+                problems.add("article." + field + ":\n" + firstDifference(String.valueOf(got.get(field)), String.valueOf(wantValue)));
+            }
+        }
+        return problems;
+    }
+
     /** The UTF-8 offset of every char index of the source, as Features.cs writes positions. */
     static int[] byteOffsets(String source) {
         int[] offsets = new int[source.length() + 1];
@@ -389,6 +447,8 @@ class FeatureConformanceTest {
         long formOf = 0;
         long jsonLdItems = 0;
         long jsonLdErrors = 0;
+        long articles = 0;
+        long readable = 0;
         for (Path[] page : pages()) {
             Map<String, Object> want = (Map<String, Object>) MiniJson.parse(Files.readString(page[1], StandardCharsets.UTF_8));
             attributes += ((List<Object>) want.get("attributes")).size();
@@ -397,9 +457,11 @@ class FeatureConformanceTest {
             Map<String, Object> jsonLd = (Map<String, Object>) want.get("jsonLd");
             jsonLdItems += ((List<Object>) jsonLd.get("items")).size();
             jsonLdErrors += ((List<Object>) jsonLd.get("errors")).size();
+            if (want.get("article") != null) articles++;
+            if (Boolean.TRUE.equals(want.get("probablyReadable"))) readable++;
         }
         System.out.println("feature conformance: " + pages().size() + " pages, " + attributes + " tags with attributes, "
-            + forms + " forms, " + formOf + " tags with a form, " + jsonLdItems + " JSON-LD items, " + jsonLdErrors + " JSON-LD errors");
-        assertTrue(attributes > 10000 && forms > 100 && formOf > 500 && jsonLdItems > 50 && jsonLdErrors > 5);
+            + forms + " forms, " + formOf + " tags with a form, " + jsonLdItems + " JSON-LD items, " + jsonLdErrors + " JSON-LD errors, " + articles + " articles, " + readable + " probably readable");
+        assertTrue(attributes > 10000 && forms > 100 && formOf > 500 && jsonLdItems > 50 && jsonLdErrors > 5 && articles > 300 && readable > 10);
     }
 }

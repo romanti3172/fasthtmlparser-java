@@ -258,6 +258,46 @@ public final class HtmlDocument implements Iterable<HtmlNode> {
         return JsonLdReader.read(this);
     }
 
+    /**
+     * The main content of the page by the method of Mozilla's Readability (the reader view of Firefox): the article
+     * without the menus, sidebars, comments, ads and footers around it, with its title, author, date, excerpt, site
+     * and image (from JSON-LD, the meta tags, or the page itself). Null for a page in which no text was found.
+     * <pre>{@code
+     * HtmlDocument doc = HtmlDocument.parse(html, "https://example.com/news/1");
+     * ReadableArticle article = doc.isProbablyReadable() ? doc.article() : null;
+     * if (article != null) {
+     *     System.out.println(article.title() + " by " + article.byline() + ", " + article.publishedTime());
+     *     Files.writeString(Path.of("article.md"), article.markdown());
+     * }
+     * }</pre>
+     * The page is not changed: the parts that are not the article are marked in the tag list, its text is counted in
+     * one pass, and the article is written as clean HTML by the sanitizer ({@link ReadableArticle#content()}), from
+     * which {@link ReadableArticle#markdown()} and {@link ReadableArticle#textContent()} are made. Parse the page with
+     * its URL to get absolute links and images.
+     */
+    public ReadableArticle article() {
+        return ArticleExtractor.extract(this);
+    }
+
+    /**
+     * A quick test of whether the page has an article to take: enough paragraphs of text that are shown and are not in
+     * parts that look like sidebars or comments (Readability's isProbablyReaderable), with a paragraph of 140 chars and
+     * a score of 20. Much faster than {@link #article()}: use it to pass over lists, search results and other pages
+     * without an article.
+     */
+    public boolean isProbablyReadable() {
+        return ArticleExtractor.isProbablyReadable(this, 140, 20);
+    }
+
+    /**
+     * {@link #isProbablyReadable()} with its limits: a paragraph counts when it has at least minContentLength chars of
+     * text, and the page is readable when the paragraphs give more than minScore; each one gives the square root of
+     * its length less minContentLength.
+     */
+    public boolean isProbablyReadable(int minContentLength, double minScore) {
+        return ArticleExtractor.isProbablyReadable(this, minContentLength, minScore);
+    }
+
     // What a plain relative link is put after to make it absolute: "https://example.com" for "/a/b" and
     // "https://example.com/dir/" for "a/b" (null when that does not hold). Made once per document, by resolving two
     // links in the usual way; a race only makes the same strings twice.
