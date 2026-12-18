@@ -246,7 +246,31 @@ final class Links {
             }
         }
         if (u.path.equals("*")) return "*";
+        if (!u.rawPath.isEmpty()) {
+            // A path as written with chars that need an escape (a space): .NET keeps it as written, so only those
+            // chars are escaped; "(", "!", "[" and the escapes already in it ("%28", "%2F") stay as they are.
+            String fixed = escapeInvalid(u.rawPath);
+            try {
+                if (unescape(fixed, MODE_PATH).equals(u.path)) return fixed;
+            } catch (UrlException e) {
+                // fall through
+            }
+        }
         return escape(u.path, MODE_PATH);
+    }
+
+    /** s with the chars that validEncoded rejects in a path escaped; '%' and everything else kept. */
+    private static String escapeInvalid(String s) {
+        StringBuilder out = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            int c = s.charAt(i);
+            if (c != '%' && !validEncoded(String.valueOf((char) c), MODE_PATH)) {
+                out.append('%').append(UPPER_HEX.charAt((c >> 4) & 15)).append(UPPER_HEX.charAt(c & 15));
+            } else {
+                out.append((char) c);
+            }
+        }
+        return out.toString();
     }
 
     private static String escapedFragment(Url u) {
@@ -564,6 +588,61 @@ final class Links {
         try {
             Url ref = parseUrl(toBytes(Chars.trimSpace(link)));
             return displayString(resolveReference(base, ref));
+        } catch (UrlException e) {
+            return hasScheme(link) ? link : resolveLoose(Chars.trimSpace(link), base);
+        }
+    }
+
+    /** Whether the link starts with a scheme: a letter, then letters, digits, '+', '-', '.', up to a ':'. */
+    private static boolean hasScheme(String link) {
+        String s = Chars.trimSpace(link);
+        if (s.isEmpty() || !(((s.charAt(0) | 0x20) >= 'a' && (s.charAt(0) | 0x20) <= 'z'))) return false;
+        for (int i = 1; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == ':') return true;
+            if (!Chars.isAlnum(c) && c != '+' && c != '-' && c != '.') return false;
+        }
+        return false;
+    }
+
+    // Control chars stand in the link as these private-use chars while it is resolved: escaped as UTF-8 and written
+    // back as text, they are put back at the end.
+    private static final int CONTROL_STAND_IN = 0xE000;
+
+    /**
+     * A relative link that net/url refuses but System.Uri resolves, as the .NET version does: one with control chars
+     * ("jav&amp;#9;ascript:"), or with a ':' in its first segment and no scheme before it ("java script:x", "1a:b").
+     * The chars are kept as they are.
+     */
+    private static String resolveLoose(String link, Url base) {
+        StringBuilder b = new StringBuilder(link.length() + 2);
+        int firstEnd = link.length();
+        for (int i = 0; i < link.length(); i++) {
+            char c = link.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                firstEnd = Math.min(firstEnd, i);
+            }
+        }
+        if (link.substring(0, firstEnd).indexOf(':') >= 0) b.append("./");
+        boolean stoodIn = false;
+        for (int i = 0; i < link.length(); i++) {
+            char c = link.charAt(i);
+            if (c < 0x20 || c == 0x7f) {
+                b.append((char) (CONTROL_STAND_IN + c));
+                stoodIn = true;
+            } else {
+                b.append(c);
+            }
+        }
+        try {
+            String resolved = displayString(resolveReference(base, parseUrl(toBytes(b.toString()))));
+            if (!stoodIn) return resolved;
+            StringBuilder out = new StringBuilder(resolved.length());
+            for (int i = 0; i < resolved.length(); i++) {
+                char c = resolved.charAt(i);
+                out.append(c >= CONTROL_STAND_IN && c <= CONTROL_STAND_IN + 0x7f ? (char) (c - CONTROL_STAND_IN) : c);
+            }
+            return out.toString();
         } catch (UrlException e) {
             return link;
         }

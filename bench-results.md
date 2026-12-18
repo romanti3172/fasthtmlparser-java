@@ -26,3 +26,15 @@ Scrape a page (parse + extract the records):
 | quotes, fasthtmlparser find | 33 μs |
 | quotes, fasthtmlparser CSS | 35 μs |
 | quotes, jsoup CSS | 195 μs |
+
+HTML to Markdown (`mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench`), parse + convert:
+
+Java 21.0.13 (OpenJDK 64-Bit Server VM); median time per call (parse + convert), and the memory allocated per call
+
+| Page | fasthtmlparser | memory | flexmark-html2md | memory | CopyDown (jsoup) | memory |
+|---|---:|---:|---:|---:|---:|---:|
+| quotes, 11 KB | 79 μs | 53 KB | 1.04 ms | 400 KB | 3.27 ms | 3.9 MB |
+| tables, 22 KB | 90 μs | 66 KB | 1.31 ms | 749 KB | 4.05 ms | 5.8 MB |
+| laptops, 38 KB | 146 μs | 103 KB | 1.86 ms | 918 KB | 6.00 ms | 7.8 MB |
+| books, 51 KB | 227 μs | 128 KB | 3.58 ms | 1.4 MB | 16.32 ms | 10.7 MB |
+| books x10, 510 KB | 2.27 ms | 1.2 MB | 36.75 ms | 13.5 MB | 731.87 ms | 192.8 MB |

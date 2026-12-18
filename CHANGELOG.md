@@ -19,3 +19,19 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
 - Conformance with the .NET version for these features (`FeatureConformanceTest`) on 613 pages. The conformance tool
   in `tools/conformance` is the new canonical copy from z3l.FastHtmlParser, and `testdata/features` holds the .NET
   data of all features (Markdown, Sanitize, JSON-LD and Article too, for the next stages); it is not in the jar.
+- HTML to Markdown, a port of the .NET `Markdown()`: `HtmlDocument.markdown()`, `HtmlNode.markdown()` (the tag with its
+  content), both also with `MarkdownOptions` (`links(false)`, `images(false)`), and `Html.toMarkdown(html)`. CommonMark
+  with the GitHub tables, strikethrough and task lists: headings, emphasis, nested lists, definition lists, code spans
+  and fenced code blocks with their language, quotes, tables with `colspan` / `rowspan` (layout tables as blocks),
+  absolute links and lazy-loaded images, escaping only where Markdown would read the text as its own. One pass over
+  the parsed tags, linear time on any markup. Byte-identical to .NET on all 613 conformance pages
+  (`FeatureConformanceTest`), plus the .NET unit and hardening cases and the saved Markdown of the fixture pages.
+- `bench/MarkdownBench`: HTML to Markdown against flexmark-html2md-converter and CopyDown.
+
+### Fixed
+
+- `href()`, `src()` and the form action resolve a few more relative links as .NET's `System.Uri` does: a path with a
+  space keeps `(`, `)`, `!`, `'`, `*`, `[`, `]` and its escapes (`%28`, `%2F`) as written (they were re-escaped or
+  decoded), and a link that Go-style URL parsing refuses but .NET resolves against the page (a control char in it,
+  or a `:` in its first segment without a scheme before it, as in `java script:x` or `1a:b`) is now made absolute
+  instead of being returned as written.

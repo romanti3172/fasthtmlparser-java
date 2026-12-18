@@ -5,7 +5,8 @@
   <modelVersion>4.0.0</modelVersion>
 
   <!-- Benchmarks against other Java HTML parsers. Install the library first (mvn install -DskipTests in ..), then:
-       mvn -q compile exec:java -->
+       mvn -q compile exec:java
+       mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   (HTML to Markdown) -->
   <groupId>io.github.romanti3172</groupId>
   <artifactId>fasthtmlparser-bench</artifactId>
   <version>0</version>
@@ -13,13 +14,15 @@
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- the default benchmark; -Dexec.mainClass=bench.MarkdownBench runs the other one -->
+    <exec.mainClass>bench.Bench</exec.mainClass>
   </properties>
 
   <dependencies>
     <dependency>
       <groupId>io.github.romanti3172</groupId>
       <artifactId>fasthtmlparser</artifactId>
-      <version>0.1.0</version>
+      <version>0.1.5</version>
     </dependency>
     <dependency>
       <groupId>org.jsoup</groupId>
@@ -41,6 +44,17 @@
       <artifactId>jericho-html</artifactId>
       <version>3.4</version>
     </dependency>
+    <!-- HTML to Markdown (MarkdownBench) -->
+    <dependency>
+      <groupId>com.vladsch.flexmark</groupId>
+      <artifactId>flexmark-html2md-converter</artifactId>
+      <version>0.64.8</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.furstenheim</groupId>
+      <artifactId>copy_down</artifactId>
+      <version>1.1</version>
+    </dependency>
   </dependencies>
 
   <build>
@@ -49,9 +63,6 @@
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>exec-maven-plugin</artifactId>
         <version>3.5.0</version>
-        <configuration>
-          <mainClass>bench.Bench</mainClass>
-        </configuration>
       </plugin>
     </plugins>
   </build>

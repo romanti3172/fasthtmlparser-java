@@ -22,7 +22,7 @@ final class Text {
      * For the inside of an opening tag s[from, to), the end tag ("&lt;/script") when the element's content
      * is never visible text (script, style, noscript, template, noframes, noembed), otherwise null.
      */
-    private static String invisibleContentEnd(String s, int from, int to) {
+    static String invisibleContentEnd(String s, int from, int to) {
         if (from >= to) return null;
         int first = s.charAt(from) | 0x20;
         if (first != 's' && first != 't' && first != 'n') return null;

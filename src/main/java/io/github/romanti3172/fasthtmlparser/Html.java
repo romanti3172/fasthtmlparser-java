@@ -18,6 +18,20 @@ public final class Html {
         return TextLines.clearTagsLineBreaks(html);
     }
 
+    /**
+     * Converts HTML to Markdown: headings, lists, links, images, tables, code blocks, quotes and emphasis; see
+     * {@link HtmlDocument#markdown()}. Null for null or empty input. To make the links absolute, parse the page with
+     * its URL and convert the document: {@code HtmlDocument.parse(html, url).markdown()}.
+     */
+    public static String toMarkdown(String html) {
+        return toMarkdown(html, null);
+    }
+
+    /** {@link #toMarkdown(String)} with options. */
+    public static String toMarkdown(String html, MarkdownOptions options) {
+        return html == null || html.isEmpty() ? null : HtmlDocument.parse(html).markdown(options);
+    }
+
     /** Decodes the HTML character references in text ({@code &amp;amp;}, {@code &amp;#169;}, ...); CR LF and a lone CR become LF. */
     public static String decode(String text) {
         return Decode.decode(text, false);
