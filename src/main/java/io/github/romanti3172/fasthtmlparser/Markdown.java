@@ -863,7 +863,7 @@ final class Markdown {
      * a path of plain chars with nothing to resolve in it (no "." or ".." names, no "//", no percent-escapes),
      * that starts with "/" or with a name.
      */
-    private static boolean isPlainPath(String link) {
+    static boolean isPlainPath(String link) {
         char first = link.charAt(0);
         if (first == '/' ? link.length() > 1 && link.charAt(1) == '/' : !Chars.isAlnum(first)) return false;
         if (!onlyOf(link, 0, link.length(), PLAIN_PATH_CHARS)) return false;

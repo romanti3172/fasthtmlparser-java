@@ -85,7 +85,7 @@ final class Parser {
         return set;
     }
 
-    private static final class ImpliedEndRule {
+    static final class ImpliedEndRule {
         final boolean[] targets = new boolean[TAG_COUNT];
         final boolean[] stops = new boolean[TAG_COUNT];
         final int[] targetKeys;
@@ -115,16 +115,16 @@ final class Parser {
         Tag.TEMPLATE, Tag.OBJECT, Tag.APPLET, Tag.MARQUEE, Tag.BUTTON);
 
     // <p> is ended by the start of a block element (HTML5 "close a p element").
-    private static final ImpliedEndRule P_RULE = new ImpliedEndRule(tags(Tag.P), SCOPE_STOPS);
+    static final ImpliedEndRule P_RULE = new ImpliedEndRule(tags(Tag.P), SCOPE_STOPS);
 
-    private static final boolean[] CLOSES_P = tagSet(Tag.ADDRESS, Tag.ARTICLE, Tag.ASIDE, Tag.BLOCKQUOTE, Tag.CENTER,
+    static final boolean[] CLOSES_P = tagSet(Tag.ADDRESS, Tag.ARTICLE, Tag.ASIDE, Tag.BLOCKQUOTE, Tag.CENTER,
         Tag.DETAILS, Tag.DIALOG, Tag.DIR, Tag.DIV, Tag.DL, Tag.FIELDSET, Tag.FIGCAPTION, Tag.FIGURE,
         Tag.FOOTER, Tag.FORM, Tag.H1, Tag.H2, Tag.H3, Tag.H4, Tag.H5, Tag.H6,
         Tag.HEADER, Tag.HGROUP, Tag.HR, Tag.LISTING, Tag.MAIN, Tag.MENU, Tag.NAV,
         Tag.OL, Tag.P, Tag.PRE, Tag.SEARCH, Tag.SECTION, Tag.SUMMARY, Tag.TABLE,
         Tag.UL, Tag.LI, Tag.DD, Tag.DT, Tag.PLAINTEXT, Tag.XMP);
 
-    private static final ImpliedEndRule[] IMPLIED_END_RULES = new ImpliedEndRule[TAG_COUNT];
+    static final ImpliedEndRule[] IMPLIED_END_RULES = new ImpliedEndRule[TAG_COUNT];
     private static final boolean[] IS_RULE_TARGET = new boolean[TAG_COUNT];
 
     static {
@@ -154,7 +154,7 @@ final class Parser {
     }
 
     // HTML5 void elements (incl. obsolete ones the parsing rules also treat as void) and declarations.
-    private static final boolean[] VOID_TAGS = tagSet(Tag.AREA, Tag.BASE, Tag.BR, Tag.COL, Tag.EMBED, Tag.HR, Tag.IMG,
+    static final boolean[] VOID_TAGS = tagSet(Tag.AREA, Tag.BASE, Tag.BR, Tag.COL, Tag.EMBED, Tag.HR, Tag.IMG,
         Tag.INPUT, Tag.LINK, Tag.META, Tag.SOURCE, Tag.TRACK, Tag.WBR,
         Tag.BASEFONT, Tag.BGSOUND, Tag.FRAME, Tag.KEYGEN, Tag.PARAM, Tag.ISINDEX,
         Tag.DOCTYPE, Tag.XML_DECLARATION);

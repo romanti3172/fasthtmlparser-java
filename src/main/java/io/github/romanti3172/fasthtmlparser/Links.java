@@ -28,6 +28,7 @@ final class Links {
         String rawQuery = "";
         String fragment = ""; // decoded
         String rawFragment = "";
+        boolean forceFragment; // a '#' with nothing after it: kept as written, as System.Uri keeps it
 
         @Override
         protected Url clone() {
@@ -348,6 +349,7 @@ final class Links {
             String frag = rawUrl.substring(hash + 1);
             u.fragment = unescape(frag, MODE_FRAGMENT);
             u.rawFragment = escape(u.fragment, MODE_FRAGMENT).equals(frag) ? "" : frag;
+            u.forceFragment = frag.isEmpty();
         }
         return u;
     }
@@ -457,9 +459,10 @@ final class Links {
         }
         if (ref.path.isEmpty() && !ref.forceQuery && ref.rawQuery.isEmpty()) {
             url.rawQuery = base.rawQuery;
-            if (ref.fragment.isEmpty()) {
+            if (ref.fragment.isEmpty() && !ref.forceFragment) {
                 url.fragment = base.fragment;
                 url.rawFragment = base.rawFragment;
+                url.forceFragment = base.forceFragment;
             }
         }
         if (ref.path.isEmpty() && !base.opaque.isEmpty()) {
@@ -552,7 +555,8 @@ final class Links {
             b.append(unescapeForDisplay(path));
         }
         if (!u.rawQuery.isEmpty() || u.forceQuery) b.append('?').append(unescapeForDisplay(u.rawQuery));
-        if (!u.fragment.isEmpty()) b.append('#').append(unescapeForDisplay(escapedFragment(u)));
+        if (u.forceFragment) b.append('#');
+        else if (!u.fragment.isEmpty()) b.append('#').append(unescapeForDisplay(escapedFragment(u)));
         return fromBytes(b.toString());
     }
 
@@ -585,6 +589,19 @@ final class Links {
         if (raw.isEmpty()) return pageUrl;
         String link = Decode.decode(raw, true);
         if (base == null || isAbsoluteLink(link)) return link;
+        try {
+            Url ref = parseUrl(toBytes(Chars.trimSpace(link)));
+            return displayString(resolveReference(base, ref));
+        } catch (UrlException e) {
+            return hasScheme(link) ? link : resolveLoose(Chars.trimSpace(link), base);
+        }
+    }
+
+    /**
+     * An already decoded link without a scheme of its own, made absolute against the page as {@link #correctLink}
+     * does it; the link as it is when it cannot be resolved.
+     */
+    static String resolveRelative(String link, Url base) {
         try {
             Url ref = parseUrl(toBytes(Chars.trimSpace(link)));
             return displayString(resolveReference(base, ref));

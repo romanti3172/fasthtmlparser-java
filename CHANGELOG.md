@@ -27,8 +27,21 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   the parsed tags, linear time on any markup. Byte-identical to .NET on all 613 conformance pages
   (`FeatureConformanceTest`), plus the .NET unit and hardening cases and the saved Markdown of the fixture pages.
 - `bench/MarkdownBench`: HTML to Markdown against flexmark-html2md-converter and CopyDown.
+- The HTML sanitizer, a port of the .NET `Sanitize()`: `HtmlDocument.sanitize()`, `HtmlNode.sanitize()` (the tag with
+  its content), both also with `SanitizeOptions`, and `Html.sanitize(html)`. Only the allowed tags, attributes, URL
+  schemes and CSS properties are kept (every set can be changed, `data-*` attributes, inlined images, absolute URLs and
+  the `rel` of links are switches); event handlers, `srcdoc`, `script`, `style`, `template`, `svg`, `math` and the
+  other tags whose content a browser does not read as HTML are never written. The result is written anew: lower-case
+  tags, attributes in double quotes, every text and value escaped, every element closed. One pass over the parsed
+  tags, linear time on deep nesting. Byte-identical to .NET on all 613 conformance pages with the default options and
+  the two option sets of the conformance tool (`FeatureConformanceTest`); the .NET XSS cases, random broken markup
+  read back by jsoup (a test-only dependency) and idempotence checks pass (`SanitizerTest`, `SanitizerHardeningTest`).
+- `bench/SanitizeBench`: the sanitizer against the OWASP Java HTML Sanitizer and jsoup's `Jsoup.clean`.
 
 ### Fixed
+
+- A link `#` resolved against the page (`href()`, `src()`, `sanitize()`) is the page's address without its fragment
+  followed by `#`, as `System.Uri` gives it; it was the page's address with the page's own fragment.
 
 - `href()`, `src()` and the form action resolve a few more relative links as .NET's `System.Uri` does: a path with a
   space keeps `(`, `)`, `!`, `'`, `*`, `[`, `]` and its escapes (`%28`, `%2F`) as written (they were re-escaped or

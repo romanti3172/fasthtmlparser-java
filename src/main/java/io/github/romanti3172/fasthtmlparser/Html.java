@@ -32,6 +32,21 @@ public final class Html {
         return html == null || html.isEmpty() ? null : HtmlDocument.parse(html).markdown(options);
     }
 
+    /**
+     * Untrusted HTML made safe to put in a page: only the allowed tags, attributes, URL schemes and CSS properties
+     * are kept; see {@link HtmlDocument#sanitize()} and {@link SanitizeOptions}. Null for null input, "" for "". To
+     * make relative links absolute, parse the page with its URL and sanitize the document:
+     * {@code HtmlDocument.parse(html, url).sanitize()}.
+     */
+    public static String sanitize(String html) {
+        return sanitize(html, null);
+    }
+
+    /** {@link #sanitize(String)} with options. */
+    public static String sanitize(String html, SanitizeOptions options) {
+        return html == null ? null : html.isEmpty() ? "" : HtmlDocument.parse(html).sanitize(options);
+    }
+
     /** Decodes the HTML character references in text ({@code &amp;amp;}, {@code &amp;#169;}, ...); CR LF and a lone CR become LF. */
     public static String decode(String text) {
         return Decode.decode(text, false);
