@@ -239,6 +239,25 @@ public final class HtmlDocument implements Iterable<HtmlNode> {
         return Sanitizer.sanitize(this, options);
     }
 
+    /**
+     * The JSON-LD of the page: the items of its {@code <script type="application/ld+json">} blocks (the products,
+     * offers, breadcrumbs, articles, organizations... it describes for search engines), with the blocks that could
+     * not be read in {@link StructuredData#errors()}. Parse the page with its URL to get absolute addresses from
+     * {@link StructuredItem#getUrl}.
+     * <pre>{@code
+     * StructuredData data = HtmlDocument.parse(html, "https://shop.example.com/p/1").jsonLd();
+     * for (StructuredItem product : data.findAll("Product")) {
+     *     StructuredItem offer = product.getItem("offers");
+     *     System.out.println(product.getString("name") + ": " + offer.getDecimal("price") + " " + offer.getString("priceCurrency"));
+     * }
+     * }</pre>
+     * Each source of structured data has a call of its own that gives only its items, all in one form
+     * ({@link StructuredItem}); microdata and Open Graph will come as calls next to this one.
+     */
+    public StructuredData jsonLd() {
+        return JsonLdReader.read(this);
+    }
+
     // What a plain relative link is put after to make it absolute: "https://example.com" for "/a/b" and
     // "https://example.com/dir/" for "a/b" (null when that does not hold). Made once per document, by resolving two
     // links in the usual way; a race only makes the same strings twice.

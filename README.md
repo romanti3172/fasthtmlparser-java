@@ -11,7 +11,7 @@ becomes a flat list of tags that hold only positions in the source. Text, attrib
 ask for them, and the values are substrings of the page.
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
-`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown and the HTML sanitizer. There are also ports for
+`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms, HTML to Markdown, the HTML sanitizer and JSON-LD structured data. There are also ports for
 [Go](https://github.com/romanti3172/fasthtmlparser), [JavaScript](https://github.com/romanti3172/fasthtmlparser-js),
 [Rust](https://github.com/romanti3172/fasthtmlparser-rs) and [Python](https://github.com/romanti3172/fasthtmlparser-py).
 
@@ -240,6 +240,66 @@ fasthtmlparser and jsoup are given the page URL and make the links absolute:
 | books, 51 KB | **338 μs** | **173 KB** | 894 μs | 614 KB | 2.19 ms | 849 KB |
 | books x10, 510 KB | **3.31 ms** | **1.6 MB** | 8.72 ms | 6.0 MB | 20.82 ms | 8.1 MB |
 
+## Structured data (JSON-LD)
+
+`jsonLd()` reads the `<script type="application/ld+json">` blocks of a page: the products, offers, breadcrumbs,
+articles and organizations it describes for search engines. The items, values, getters, errors and searches are the
+same as `JsonLd()` of the .NET version.
+
+```java
+StructuredData data = HtmlDocument.parse(html, "https://shop.example.com/p/1").jsonLd();
+
+StructuredItem product = data.find("Product");          // at the top, in "@graph" or inside another item
+if (product != null) {
+    StructuredItem offer = product.getItem("offers");
+    System.out.println(product.getString("name") + ": " + offer.getDecimal("price") + " " + offer.getString("priceCurrency"));
+    System.out.println(product.getUrl("image"));         // absolute with the page URL, from a string or an ImageObject
+}
+for (StructuredItem crumb : data.find("BreadcrumbList").getItems("itemListElement")) {
+    System.out.println(crumb.getString("name"));
+}
+```
+
+- `items()` are the items at the top of the blocks (arrays and `"@graph"` opened); `find` / `findAll` find a type at
+  any depth (without the schema.org prefix, in any case), `findById` and `getItems` follow `{"@id"}` references.
+- The getters take the different ways sites write one thing: `1990` and `"1990"` (and `"1 990,50"`, `"1,990.50"`)
+  give the same `getDecimal` (a `BigDecimal` as .NET's `decimal` holds it), a value or an array of them, `&amp;` in
+  strings decoded; `getUrl` / `getUrls` take a string or the `url` / `contentUrl` of an `ImageObject`.
+- A block that is not JSON is read again with the usual mistakes put right (raw line breaks and bad escapes in
+  strings, trailing commas, comments, CDATA, several objects in one block, the whole block escaped as HTML); what still
+  fails is in `errors()` with its position; nothing is thrown.
+- The items have the form of JSON-LD whatever the source (`StructuredDataSource`): microdata and Open Graph will come
+  as calls of their own.
+
+API: `HtmlDocument.jsonLd()` and `Html.jsonLd(html, url)` give a `StructuredData`: `items()`, `errors()`,
+`findAll(type)`, `find(type)`, `findById(id)`, `StructuredData.EMPTY`. A `StructuredItem` has `types()`, `id()`,
+`source()`, `position()` (the index of `<script` in the page), `value()`, `is(type)`, `has(property)`, `getString`,
+`getStrings`, `getDecimal`, `getUrl`, `getUrls`, `getItem`, `getItems`. A `StructuredDataError` has `source()`,
+`position()` and `message()`.
+
+The library has no dependencies, so it reads JSON itself: `value()` is a `JsonValue` (`kind()`, `asString()`,
+`numberText()` as written, `asDecimal()`, `items()`, `properties()` in the order of the text with repeated names kept,
+`get(name)` the last one, `toString()` compact JSON), and `JsonValue.parse(text)` reads one. The reader accepts and
+refuses what System.Text.Json does with the options of the .NET version (comments, trailing commas, at most 64 levels,
+several values one after another, no NaN): checked on 40,000 mutated blocks against .NET. One intended difference: an
+escaped lone surrogate (`"\ud800"`) reads as U+FFFD, where the .NET getters throw.
+
+JSON-LD of a page, from the HTML to the JSON of its blocks (`bench/JsonLdBench`, Java 21, median time per call and the
+memory allocated per call), against the usual Java way: jsoup finds the blocks and Jackson reads them, and a regular
+expression with Jackson. They only trim the block and take off CDATA (Jackson allows comments and trailing commas);
+`jsonLd()` also repairs, opens `"@graph"` and makes the items.
+
+| JSON-LD of a page | fasthtmlparser | memory | jsoup + Jackson | memory | regex + Jackson | memory |
+|---|---:|---:|---:|---:|---:|---:|
+| BBC News, 375 KB | **644 μs** | 115 KB | 5.97 ms | 2.2 MB | 3.58 ms | 4 KB |
+| Nike product page, 797 KB | **1.61 ms** | 315 KB | 10.90 ms | 5.9 MB | 7.44 ms | 123 KB |
+| New York Times, 923 KB | **1.53 ms** | 130 KB | 10.30 ms | 10.0 MB | 8.62 ms | 44 KB |
+| Wikipedia, 1016 KB | **2.16 ms** | 717 KB | 22.40 ms | 4.3 MB | 9.18 ms | 7 KB |
+| The Guardian, 1134 KB | **1.81 ms** | 95 KB | 12.05 ms | 8.8 MB | 9.90 ms | 8 KB |
+
+The regular expression allocates little but scans the whole page for every block and repairs nothing; the full
+output, with four more pages, is in `bench-results.md`.
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -262,13 +322,18 @@ page cut off, and copies saved with CR LF and with a lone CR.
   images, with links only, of the source alone (`Html.toMarkdown`) and of up to six parts of the page (articles,
   tables, lists, quotes, code blocks, forms, paragraphs) with and without links; `sanitize()` of every page with the
   default options and with the two option sets of the conformance tool (every switch of `SanitizeOptions`), of the
-  source alone (`Html.sanitize`) and of up to six parts of the page. The data is in `testdata/features`.
+  source alone (`Html.sanitize`) and of up to six parts of the page; `jsonLd()` of every page (60 items with their
+  types, id, position and value compared as JSON with numbers as text, every getter of every property, the positions
+  of the 8 blocks that cannot be read, `findAll` of every type and `findById` of every id on the page). The data is in
+  `testdata/features`.
 - `MarkdownTest` and `MarkdownHardeningTest`: the cases of the .NET Markdown tests, the saved Markdown of the 14
   fixture pages, and hostile markup (100,000 nested quotes, lists, bold, tables; huge `colspan` / `rowspan`) converted
   in linear time.
 - `SanitizerTest` and `SanitizerHardeningTest`: the cases of the .NET sanitizer tests (XSS vectors, URLs, CSS,
   options), random broken markup read back by jsoup, idempotence on every conformance page, and hostile markup
   sanitized in linear time.
+- `JsonLdTest`: the cases of the .NET JSON-LD tests (the blocks of shops and news sites, repairs, references, numbers,
+  hostile blocks read within a time limit), the JSON reader's accepted and refused texts, and the rounding of .NET's `decimal`.
 
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
@@ -314,6 +379,7 @@ java tools/Gen.java ../z3l.FastHtmlParser/src/z3l.FastHtmlParser   # tag, attrib
 cd bench && mvn -q compile exec:java                     # benchmarks (after mvn install -DskipTests)
 cd bench && mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   # HTML to Markdown
 cd bench && mvn -q compile exec:java -Dexec.mainClass=bench.SanitizeBench   # HTML sanitizer
+cd bench && mvn -q compile exec:java -Dexec.mainClass=bench.JsonLdBench     # JSON-LD (pages in bench/local)
 ```
 
 Releases: bump `version` in `pom.xml`, commit, and push a tag `v<version>`. The `Publish` workflow checks that the
@@ -323,7 +389,8 @@ version is new, runs the tests again, signs the artifacts and publishes them to 
 - `Attrs.java`, `Decode.java`, `Text.java`, `TextLines.java`: attributes, character references, visible text, text with line breaks
 - `HtmlDocument.java`, `HtmlNode.java`, `Query.java`: search, navigation and the generated shortcuts; `Links.java`: href / src
 - `CssQuery.java`: CSS selectors; `XPathQuery.java`: XPath 1.0; `Markdown.java`: HTML to Markdown (port of `MarkdownConverter`);
-  `Sanitizer.java`: the HTML sanitizer (port of `SanitizerWriter` and `SanitizerPolicy`)
+  `Sanitizer.java`: the HTML sanitizer (port of `SanitizerWriter` and `SanitizerPolicy`); `JsonLdReader.java`,
+  `StructuredData.java`, `StructuredItem.java`: JSON-LD; `JsonReader.java`, `JsonValue.java`: the JSON reader
 - `Tag.java`, `Attr.java`, `Entities.java`: generated by `tools/Gen.java` from the C# sources
 - `bench/`: benchmarks in their own Maven project, so the library has no dependencies
 

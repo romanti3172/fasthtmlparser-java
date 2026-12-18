@@ -4,3 +4,4 @@ target/
 .vscode/
 tools/conformance/bin/
 tools/conformance/obj/
+bench/local/

@@ -524,11 +524,53 @@ final class Links {
                 j += 3;
             }
             String r = run.toString();
-            if (isValidUtf8(r)) out.append(r);
+            if (isValidUtf8(r)) appendDisplayable(out, r);
             else out.append(s, i, j);
             i = j;
         }
         return out.toString();
+    }
+
+    /**
+     * Appends the valid UTF-8 byte string decoded, but for the chars System.Uri keeps escaped when it writes a URL:
+     * U+FFFD and the bidirectional controls (U+200E, U+200F, U+202A to U+202E).
+     */
+    private static void appendDisplayable(StringBuilder out, String bytes) {
+        for (int k = 0; k < bytes.length(); ) {
+            int b0 = bytes.charAt(k);
+            int n = b0 >= 0xf0 ? 4 : b0 >= 0xe0 ? 3 : 2;
+            int cp = n == 3 ? ((b0 & 0x0f) << 12) | ((bytes.charAt(k + 1) & 0x3f) << 6) | (bytes.charAt(k + 2) & 0x3f) : -1;
+            if (cp == 0xfffd || cp == 0x200e || cp == 0x200f || (cp >= 0x202a && cp <= 0x202e)) {
+                for (int m = k; m < k + n; m++) out.append('%').append(String.format("%02X", (int) bytes.charAt(m)));
+            } else {
+                out.append(bytes, k, k + n);
+            }
+            k += n;
+        }
+    }
+
+    /**
+     * What System.Uri does to a relative link before it is resolved, which net/url does not: a '%' that starts no
+     * escape is written "%25", and a backslash in the path is a '/' on pages of the schemes that read it so.
+     */
+    private static String uriLike(String link, Url base) {
+        boolean slashes = base != null && (base.scheme.equals("http") || base.scheme.equals("https") || base.scheme.equals("ftp")
+            || base.scheme.equals("file") || base.scheme.equals("ws") || base.scheme.equals("wss"));
+        if (link.indexOf('%') < 0 && (!slashes || link.indexOf('\\') < 0)) return link;
+        StringBuilder b = new StringBuilder(link.length() + 8);
+        boolean inPath = true;
+        for (int i = 0; i < link.length(); i++) {
+            char c = link.charAt(i);
+            if (c == '?' || c == '#') inPath = false;
+            if (c == '%' && !(i + 2 < link.length() && Chars.isHexChar(link.charAt(i + 1)) && Chars.isHexChar(link.charAt(i + 2)))) {
+                b.append("%25");
+            } else if (c == '\\' && inPath && slashes) {
+                b.append('/');
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
     }
 
     /**
@@ -573,7 +615,7 @@ final class Links {
     }
 
     /** A link with its own scheme ("https://…", "mailto:…", "file:…"). "/path" and "//host/path" are relative. */
-    private static boolean isAbsoluteLink(String link) {
+    static boolean isAbsoluteLink(String link) {
         try {
             return !parseUrl(toBytes(Chars.trimSpace(link))).scheme.isEmpty();
         } catch (UrlException e) {
@@ -589,6 +631,7 @@ final class Links {
         if (raw.isEmpty()) return pageUrl;
         String link = Decode.decode(raw, true);
         if (base == null || isAbsoluteLink(link)) return link;
+        link = uriLike(link, base);
         try {
             Url ref = parseUrl(toBytes(Chars.trimSpace(link)));
             return displayString(resolveReference(base, ref));
@@ -602,6 +645,7 @@ final class Links {
      * does it; the link as it is when it cannot be resolved.
      */
     static String resolveRelative(String link, Url base) {
+        link = uriLike(link, base);
         try {
             Url ref = parseUrl(toBytes(Chars.trimSpace(link)));
             return displayString(resolveReference(base, ref));

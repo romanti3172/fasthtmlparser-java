@@ -47,6 +47,14 @@ public final class Html {
         return html == null ? null : html.isEmpty() ? "" : HtmlDocument.parse(html).sanitize(options);
     }
 
+    /**
+     * The JSON-LD of a page given as HTML, with the page URL for absolute addresses (null or "" for none):
+     * {@code HtmlDocument.parse(html, url).jsonLd()}. {@link StructuredData#EMPTY} for null or "".
+     */
+    public static StructuredData jsonLd(String html, String url) {
+        return html == null || html.isEmpty() ? StructuredData.EMPTY : HtmlDocument.parse(html, url).jsonLd();
+    }
+
     /** Decodes the HTML character references in text ({@code &amp;amp;}, {@code &amp;#169;}, ...); CR LF and a lone CR become LF. */
     public static String decode(String text) {
         return Decode.decode(text, false);

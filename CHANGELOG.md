@@ -37,8 +37,28 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   the two option sets of the conformance tool (`FeatureConformanceTest`); the .NET XSS cases, random broken markup
   read back by jsoup (a test-only dependency) and idempotence checks pass (`SanitizerTest`, `SanitizerHardeningTest`).
 - `bench/SanitizeBench`: the sanitizer against the OWASP Java HTML Sanitizer and jsoup's `Jsoup.clean`.
+- JSON-LD structured data, a port of the .NET `JsonLd()`: `HtmlDocument.jsonLd()` and `Html.jsonLd(html, url)` give a
+  `StructuredData` with the items of the `<script type="application/ld+json">` blocks (arrays and `"@graph"` opened),
+  the blocks that cannot be read (`errors()`), `findAll(type)` / `find(type)` at any depth and `findById(id)`. A
+  `StructuredItem` has its types without the schema.org prefix, id, position and value, and getters that take the
+  different ways sites write one thing: `getString`, `getStrings`, `getDecimal` (a JSON number or `"1 990,50"`, as
+  .NET's `decimal` holds it), `getUrl`, `getUrls` (absolute with the page URL, from a string or an `ImageObject`),
+  `getItem`, `getItems` (following `{"@id"}` references). Broken blocks are repaired as .NET repairs them (raw line
+  breaks and bad escapes in strings, comments, trailing commas and semicolons, CDATA and HTML comments, several
+  objects in one block, a block escaped as HTML). `StructuredDataSource` keeps room for microdata and Open Graph.
+- `JsonValue` and a JSON reader of its own (the library still has no dependencies): property order and repeated
+  properties kept, numbers kept as written; it accepts and refuses what System.Text.Json does with the options of the
+  .NET reader, checked on 40,000 mutated texts against .NET. `JsonValue.parse(text)` reads one value.
+- Conformance with .NET for `jsonLd()` on all 613 pages: every item, getter, error position and search
+  (`FeatureConformanceTest`), plus the .NET JSON-LD unit cases (`JsonLdTest`).
+- `bench/JsonLdBench`: JSON-LD against jsoup + Jackson and a regular expression + Jackson (Jackson is a bench-only
+  dependency).
 
 ### Fixed
+
+- Relative links resolved against the page (`href()`, `src()`, the form action, `sanitize()`, `getUrl()`) as
+  `System.Uri` does in three more cases: a `%` that starts no escape is written `%25` (the link was returned as
+  written), a backslash in the path is a `/`, and an escaped U+FFFD or bidirectional control stays escaped.
 
 - A link `#` resolved against the page (`href()`, `src()`, `sanitize()`) is the page's address without its fragment
   followed by `#`, as `System.Uri` gives it; it was the page's address with the page's own fragment.
