@@ -33,14 +33,14 @@ final class Sanitizer {
 
         Sanitizer writer = new Sanitizer(document, Policy.of(options), source.length());
         writer.write(0, 0, Integer.MAX_VALUE, null, null);
-        return writer.toString();
+        return writer.result();
     }
 
     /** The tag with its content, sanitized. */
     static String sanitize(HtmlNode tag, SanitizeOptions options) {
         Sanitizer writer = new Sanitizer(tag.document(), Policy.of(options), tag.end - tag.start + 1);
         writer.write(tag.index(), tag.start, tag.end, null, null);
-        return writer.toString();
+        return writer.result();
     }
 
     // ----- the policy -----
@@ -212,6 +212,7 @@ final class Sanitizer {
     private final int[] openByKey = new int[Tag.VALUES.length]; // per Tag, the written elements that are open and not ended early
 
     private final int[] consumed = new int[1];
+    private char[] scratch = new char[256];
     private final int[] written = new int[32]; // where the names of the attributes of the open tag start in the result
 
     Sanitizer(HtmlDocument document, Policy policy, int capacity) {
@@ -219,12 +220,29 @@ final class Sanitizer {
         this.data = document.nodes;
         this.source = document.source();
         this.policy = policy;
-        this.buf = new char[Math.max(256, Math.min(capacity, 1 << 20))];
+        int size = Math.max(256, Math.min(capacity, 1 << 20));
+        char[] cached = BUFFER.get();
+        if (cached != null && cached.length >= size) {
+            BUFFER.set(null);
+            this.buf = cached;
+        } else {
+            this.buf = new char[size];
+        }
     }
 
-    @Override
-    public String toString() {
-        return len == 0 ? "" : new String(buf, 0, len);
+    // The result buffer of the last call on this thread, reused (as .NET rents it from ArrayPool): up to 2 MB.
+    private static final ThreadLocal<char[]> BUFFER = new ThreadLocal<>();
+
+    /** The result; the buffer is handed back for the next call on this thread, the writer is done. */
+    String result() {
+        String result = len == 0 ? "" : new String(buf, 0, len);
+        if (buf.length <= 1 << 20) {
+            char[] cached = BUFFER.get();
+            if (cached == null || cached.length < buf.length) BUFFER.set(buf);
+        }
+        buf = new char[0];
+        len = 0;
+        return result;
     }
 
     /**
@@ -383,23 +401,29 @@ final class Sanitizer {
         if (to <= from) return;
 
         ensureCapacity(to - from + 16);
+        // the text is read from a copy in a char array: much faster to scan than the string
+        int n = to - from;
+        char[] t = scratch;
+        if (t.length < n) scratch = t = new char[Math.max(n, t.length * 2)];
+        s.getChars(from, to, t, 0);
         int i = from;
         while (i < to) {
-            int special = i;
-            while (special < to) {
-                char c = s.charAt(special);
-                if (c == '<' || c == '&' || c == '>' || c == '\r' || c == ' ') break;
+            int special = i - from;
+            while (special < n) {
+                char c = t[special];
+                if (c <= '>' ? c == '<' || c == '&' || c == '>' || c == '\r' : c == '\u00A0') break;
                 special++;
             }
+            special += from;
             if (special > i) {
                 ensureCapacity(special - i);
-                s.getChars(i, special, buf, len);
+                System.arraycopy(t, i - from, buf, len, special - i);
                 len += special - i;
                 i = special;
             }
             if (i >= to) return;
 
-            char c = s.charAt(i);
+            char c = t[i - from];
             if (c == '<') {
                 if (Parser.isMarkupStart(s, i, to)) {
                     int close = s.indexOf('>', i + 1);
@@ -442,8 +466,8 @@ final class Sanitizer {
             case '<': append("&lt;"); break;
             case '>': append("&gt;"); break;
             case '"': append("&quot;"); break;
-            case ' ': append("&nbsp;"); break;
-            case '\0': append('�'); break;
+            case '\u00A0': append("&nbsp;"); break;
+            case '\0': append('\uFFFD'); break;
             default: append(c); break;
         }
     }
@@ -550,7 +574,7 @@ final class Sanitizer {
         int run = 0;
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
-            if (c == '&' || c == '<' || c == '>' || c == '"' || c == ' ' || c == '\0') {
+            if (c == '&' || c == '<' || c == '>' || c == '"' || c == '\u00A0' || c == '\0') {
                 if (i > run) append(value, run, i);
                 appendEscaped(c);
                 run = i + 1;
@@ -701,10 +725,43 @@ final class Sanitizer {
     private String absolute(String relative) {
         Links.Url base = document.base;
         if (base == null) return relative;
-        String absolute = Links.resolveRelative(relative, base);
+        String absolute = null;
+        // Most links of a page are plain paths ("/catalogue/page-2.html", "item.html?id=5"): resolved, they are the
+        // address of the site or of the folder of the page followed by the link as it is (see Markdown.resolveUrl).
+        // So are those with "../" before a plain path: the prefix of each count of them is made once per call.
+        int up = 0;
+        while (relative.startsWith("../", up * 3)) up++;
+        String rest = up == 0 ? relative : relative.substring(up * 3);
+        if (!rest.isEmpty() && (up == 0 || rest.charAt(0) != '/') && Markdown.isPlainPath(rest)) {
+            String prefix;
+            if (up == 0) {
+                String[] prefixes = document.pagePrefixes();
+                prefix = relative.charAt(0) == '/' ? prefixes[0] : prefixes[1];
+            } else {
+                prefix = upPrefix(up, base);
+            }
+            if (prefix != null) absolute = prefix + rest;
+        }
+        if (absolute == null) absolute = Links.resolveRelative(relative, base);
         // made from the page's own address, so its scheme is the page's: still checked, as every other one is
         int colon = absolute.isEmpty() ? -1 : schemeEnd(absolute);
         return colon >= 0 && policy.schemes.contains(absolute, 0, colon) ? absolute : relative;
+    }
+
+    private String[] upPrefixes;
+
+    /** What a plain path after count "../" is put after; null when that does not hold. */
+    private String upPrefix(int count, Links.Url base) {
+        if (count > 8) return null;
+        if (upPrefixes == null) upPrefixes = new String[9];
+        String prefix = upPrefixes[count];
+        if (prefix == null) {
+            String link = "../".repeat(count) + "x";
+            String resolved = Links.resolveRelative(link, base);
+            prefix = resolved.endsWith("/x") ? resolved.substring(0, resolved.length() - 1) : "";
+            upPrefixes[count] = prefix;
+        }
+        return prefix.isEmpty() ? null : prefix;
     }
 
     /** The candidates of a srcset with an allowed URL, joined with ", "; null when none is left. */

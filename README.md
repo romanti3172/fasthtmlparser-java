@@ -227,7 +227,18 @@ relative links stay as written). `SanitizeOptions`: the sets `allowedTags()`, `a
 `SanitizeOptions.DEFAULT_TAGS` and the like), and `allowDataAttributes(boolean)`, `allowDataImages(boolean)`
 (`data:image/png` and the like in `img src`), `absoluteUrls(boolean)` (default true), `linkRel(String)`.
 
-SANITIZE_BENCH
+HTML sanitizer, parse and sanitize with the default options (`bench/SanitizeBench`, Java 21, median time per call
+and the memory allocated per call), against the [OWASP Java HTML Sanitizer](https://github.com/OWASP/java-html-sanitizer)
+(`Sanitizers.FORMATTING`, `BLOCKS`, `LINKS`, `IMAGES`, `TABLES`) and jsoup's `Jsoup.clean` with `Safelist.relaxed()`.
+fasthtmlparser and jsoup are given the page URL and make the links absolute:
+
+| Page | fasthtmlparser | memory | OWASP sanitizer | memory | jsoup clean | memory |
+|---|---:|---:|---:|---:|---:|---:|
+| quotes, 11 KB | **103 μs** | **72 KB** | 320 μs | 239 KB | 743 μs | 328 KB |
+| tables, 22 KB | **143 μs** | **71 KB** | 492 μs | 432 KB | 1.01 ms | 399 KB |
+| laptops, 38 KB | **225 μs** | **145 KB** | 686 μs | 682 KB | 1.70 ms | 674 KB |
+| books, 51 KB | **338 μs** | **173 KB** | 894 μs | 614 KB | 2.19 ms | 849 KB |
+| books x10, 510 KB | **3.31 ms** | **1.6 MB** | 8.72 ms | 6.0 MB | 20.82 ms | 8.1 MB |
 
 ## Same results as the .NET version
 

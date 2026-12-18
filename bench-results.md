@@ -38,3 +38,15 @@ Java 21.0.13 (OpenJDK 64-Bit Server VM); median time per call (parse + convert),
 | laptops, 38 KB | 146 μs | 103 KB | 1.86 ms | 918 KB | 6.00 ms | 7.8 MB |
 | books, 51 KB | 227 μs | 128 KB | 3.58 ms | 1.4 MB | 16.32 ms | 10.7 MB |
 | books x10, 510 KB | 2.27 ms | 1.2 MB | 36.75 ms | 13.5 MB | 731.87 ms | 192.8 MB |
+
+HTML sanitizer (`mvn -q compile exec:java -Dexec.mainClass=bench.SanitizeBench`), parse + sanitize:
+
+Java 21.0.13 (OpenJDK 64-Bit Server VM); median time per call (parse + sanitize), and the memory allocated per call
+
+| Page | fasthtmlparser | memory | OWASP sanitizer | memory | jsoup clean | memory |
+|---|---:|---:|---:|---:|---:|---:|
+| quotes, 11 KB | 103 μs | 72 KB | 320 μs | 239 KB | 743 μs | 328 KB |
+| tables, 22 KB | 143 μs | 71 KB | 492 μs | 432 KB | 1.01 ms | 399 KB |
+| laptops, 38 KB | 225 μs | 145 KB | 686 μs | 682 KB | 1.70 ms | 674 KB |
+| books, 51 KB | 338 μs | 173 KB | 894 μs | 614 KB | 2.19 ms | 849 KB |
+| books x10, 510 KB | 3.31 ms | 1.6 MB | 8.72 ms | 6.0 MB | 20.82 ms | 8.1 MB |
