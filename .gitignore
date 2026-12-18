@@ -2,3 +2,5 @@ target/
 *.iml
 .idea/
 .vscode/
+tools/conformance/bin/
+tools/conformance/obj/
