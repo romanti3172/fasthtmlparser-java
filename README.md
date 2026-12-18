@@ -11,7 +11,7 @@ becomes a flat list of tags that hold only positions in the source. Text, attrib
 ask for them, and the values are substrings of the page.
 
 The whole API is ported: the parser, attributes, HTML5 entities, visible text and text with line breaks,
-`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors and the one-call shortcuts. There are also ports for
+`find` / `findAll`, navigation, links, XPath 1.0, CSS selectors, the one-call shortcuts, forms and HTML to Markdown. There are also ports for
 [Go](https://github.com/romanti3172/fasthtmlparser), [JavaScript](https://github.com/romanti3172/fasthtmlparser-js),
 [Rust](https://github.com/romanti3172/fasthtmlparser-rs) and [Python](https://github.com/romanti3172/fasthtmlparser-py).
 
@@ -137,6 +137,50 @@ enabled one, an option without `value` sends its text, a `textarea` its text, co
 `form="id"` belong to it, line breaks are sent as CR LF, and submit buttons are sent only as the submitter (an image
 button as `name.x=0`, `name.y=0`). File inputs are left out. `controls()` lists the controls of the form.
 
+## Markdown
+
+`markdown()` gives a page, or any part of it, as Markdown (CommonMark with the GitHub tables, strikethrough and task
+lists): for a language model, a search index, a note to keep. The output is the same, byte for byte, as `Markdown()` of
+the .NET version.
+
+```java
+HtmlDocument doc = HtmlDocument.parse(html, "https://example.com/blog/post");
+
+String page = doc.markdown();                                  // the whole page
+String article = doc.findByName(Tag.ARTICLE).markdown();       // one part of it
+String specs = doc.cssFirst("table.specs").markdown();         // "| Name | Value |\n| --- | --- |\n| ..."
+
+// only the text and its structure: less to read for a language model
+String text = doc.findByName(Tag.MAIN).markdown(new MarkdownOptions().links(false).images(false));
+
+Html.toMarkdown("<h2>Title</h2><p>Some <b>bold</b> text</p>");  // "## Title\n\nSome **bold** text"
+```
+
+- Headings, paragraphs, line breaks, emphasis, strikethrough, quotes, rules, nested lists (numbered from their `start`,
+  task lists with checkboxes), definition lists, code spans, code blocks with their language (`class="language-…"`),
+  links and images with their titles.
+- A table of data becomes a GitHub table: `colspan` and `rowspan` keep the columns in place, and a table without
+  a heading row gets an empty one. A table that only lays out a page (a table inside it, a single column,
+  `role="presentation"`) is written as the blocks in its cells.
+- Only what a browser shows: `head`, `script`, `style`, `noscript`, `template`, comments, `svg` and form controls
+  are left out.
+- Links and images are absolute when the document was parsed with its URL, the same addresses as `href()` and `src()`
+  give. An image that a script loads on scroll is taken from `data-src`; a link without an address or with a script
+  is written as its text.
+- Text gets a backslash only where Markdown would read it as its own: `snake_case`, `2 * 3`, `[1]` and `AT&T` stay as
+  they are; `*text*`, or a line that starts with `#`, `-` or `1.`, is escaped.
+- The Markdown renders as the page reads. Emphasis that Markdown would not take for emphasis (`**Note:**text`,
+  `文**「字」**文`) gets an empty comment next to it, two lists in a row get different markers, a link around
+  several blocks becomes a link in each of them.
+- One pass over the parsed tags, no object per tag, linear time on any markup (deep nesting, huge `colspan`, thousands
+  of unclosed tags). Lines end with LF; the result has no line break at its start or end.
+
+API: `HtmlDocument.markdown()`, `HtmlNode.markdown()` (the tag with its content), each also with `MarkdownOptions`
+(`links(false)` keeps only the text of links, `images(false)` leaves images out), and `Html.toMarkdown(html)` for a
+fragment (null for null or empty input; links stay as written).
+
+BENCH_PLACEHOLDER
+
 ## Same results as the .NET version
 
 The conformance tests compare the port with z3l.FastHtmlParser 1.4.1 (.NET) on 121 pages: the test fixtures, the
@@ -155,7 +199,12 @@ page cut off, and copies saved with CR LF and with a lone CR.
 - `FeatureConformanceTest`, the features built on the parser, against z3l.FastHtmlParser 1.9.2 on 613 pages (the 121
   above and 492 made from the .NET feature tests): `attributes()` of every tag (13,310 tags with attributes), every
   form (204) with its action, method, enctype, controls, fields and the fields with each control as the submitter,
-  and `form()` of every tag (873 tags with a form). The data is in `testdata/features`.
+  and `form()` of every tag (873 tags with a form); `markdown()` of every page with the page URL, without links and
+  images, with links only, of the source alone (`Html.toMarkdown`) and of up to six parts of the page (articles,
+  tables, lists, quotes, code blocks, forms, paragraphs) with and without links. The data is in `testdata/features`.
+- `MarkdownTest` and `MarkdownHardeningTest`: the cases of the .NET Markdown tests, the saved Markdown of the 14
+  fixture pages, and hostile markup (100,000 nested quotes, lists, bold, tables; huge `colspan` / `rowspan`) converted
+  in linear time.
 
 All pass, with one documented exception: on the page nested 600 levels deep, where the .NET result depends on the
 order of an unstable sort.
@@ -199,6 +248,7 @@ The full output is in `bench-results.md`.
 mvn verify                                               # tests, jar, sources and javadoc
 java tools/Gen.java ../z3l.FastHtmlParser/src/z3l.FastHtmlParser   # tag, attribute and entity tables, shortcuts
 cd bench && mvn -q compile exec:java                     # benchmarks (after mvn install -DskipTests)
+cd bench && mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   # HTML to Markdown
 ```
 
 Releases: bump `version` in `pom.xml`, commit, and push a tag `v<version>`. The `Publish` workflow checks that the
@@ -207,7 +257,7 @@ version is new, runs the tests again, signs the artifacts and publishes them to 
 - `Parser.java`: the scanner and the HTML5 optional-end-tag rules (port of `ParsingCore.cs`)
 - `Attrs.java`, `Decode.java`, `Text.java`, `TextLines.java`: attributes, character references, visible text, text with line breaks
 - `HtmlDocument.java`, `HtmlNode.java`, `Query.java`: search, navigation and the generated shortcuts; `Links.java`: href / src
-- `CssQuery.java`: CSS selectors; `XPathQuery.java`: XPath 1.0
+- `CssQuery.java`: CSS selectors; `XPathQuery.java`: XPath 1.0; `Markdown.java`: HTML to Markdown (port of `MarkdownConverter`)
 - `Tag.java`, `Attr.java`, `Entities.java`: generated by `tools/Gen.java` from the C# sources
 - `bench/`: benchmarks in their own Maven project, so the library has no dependencies
 

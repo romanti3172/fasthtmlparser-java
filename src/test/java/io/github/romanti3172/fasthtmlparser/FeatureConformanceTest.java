@@ -73,6 +73,55 @@ class FeatureConformanceTest {
         }));
     }
 
+    /** The parts of a page converted besides the whole page, as Features.cs picks them. */
+    static final String SCOPES = "article, main, table, ul, ol, blockquote, pre, dl, form, p";
+
+    /** Markdown(): every field byte for byte (page, without links and images, links only, no page URL, scopes). */
+    @TestFactory
+    @SuppressWarnings("unchecked")
+    Stream<DynamicTest> markdown() throws IOException {
+        return pages().stream().map(page -> DynamicTest.dynamicTest(page[1].getFileName().toString(), () -> {
+            String source = Files.readString(page[0], StandardCharsets.UTF_8);
+            Map<String, Object> want = (Map<String, Object>) ((Map<String, Object>) MiniJson.parse(
+                Files.readString(page[1], StandardCharsets.UTF_8))).get("markdown");
+            Map<String, Object> got = markdownDump(HtmlDocument.parse(source, ConformanceTest.PAGE_URL), source);
+            List<String> problems = new ArrayList<>();
+            for (String field : Arrays.asList("page", "pageNoLinksNoImages", "pageLinksOnly", "text", "scopes")) {
+                if (want == null || !want.containsKey(field)) {
+                    problems.add("markdown." + field + ": missing in the expected data");
+                } else if (!java.util.Objects.equals(got.get(field), want.get(field))) {
+                    problems.add("markdown." + field + ":\n" + firstDifference(String.valueOf(got.get(field)), String.valueOf(want.get(field))));
+                }
+            }
+            assertTrue(problems.isEmpty(), String.join("\n", problems));
+        }));
+    }
+
+    static Map<String, Object> markdownDump(HtmlDocument doc, String source) {
+        MarkdownOptions noLinks = new MarkdownOptions().links(false).images(false);
+        List<Object> scopes = new ArrayList<>();
+        List<HtmlNode> parts = doc.css(SCOPES);
+        for (HtmlNode t : parts.subList(0, Math.min(6, parts.size()))) {
+            scopes.add(Arrays.asList((long) t.index(), t.markdown(), t.markdown(noLinks)));
+        }
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("page", doc.markdown());
+        d.put("pageNoLinksNoImages", doc.markdown(noLinks));
+        d.put("pageLinksOnly", doc.markdown(new MarkdownOptions().images(false)));
+        d.put("text", Html.toMarkdown(source));
+        d.put("scopes", scopes);
+        return d;
+    }
+
+    /** Where two texts part, with some context. */
+    static String firstDifference(String got, String want) {
+        int i = 0;
+        while (i < got.length() && i < want.length() && got.charAt(i) == want.charAt(i)) i++;
+        int from = Math.max(0, i - 120);
+        return "  at " + i + "\n  java: " + got.substring(from, Math.min(got.length(), i + 120)).replace("\n", "\u23CE")
+            + "\n  .net: " + want.substring(from, Math.min(want.length(), i + 120)).replace("\n", "\u23CE");
+    }
+
     /** What Features.cs writes, in the shape MiniJson reads it. */
     static Map<String, Object> dump(HtmlDocument doc) {
         List<Object> attributes = new ArrayList<>();

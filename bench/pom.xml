@@ -5,7 +5,8 @@
   <modelVersion>4.0.0</modelVersion>
 
   <!-- Benchmarks against other Java HTML parsers. Install the library first (mvn install -DskipTests in ..), then:
-       mvn -q compile exec:java -->
+       mvn -q compile exec:java
+       mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   (HTML to Markdown) -->
   <groupId>io.github.romanti3172</groupId>
   <artifactId>fasthtmlparser-bench</artifactId>
   <version>0</version>
@@ -19,7 +20,7 @@
     <dependency>
       <groupId>io.github.romanti3172</groupId>
       <artifactId>fasthtmlparser</artifactId>
-      <version>0.1.0</version>
+      <version>0.1.5</version>
     </dependency>
     <dependency>
       <groupId>org.jsoup</groupId>
@@ -40,6 +41,17 @@
       <groupId>net.htmlparser.jericho</groupId>
       <artifactId>jericho-html</artifactId>
       <version>3.4</version>
+    </dependency>
+    <!-- HTML to Markdown (MarkdownBench) -->
+    <dependency>
+      <groupId>com.vladsch.flexmark</groupId>
+      <artifactId>flexmark-html2md-converter</artifactId>
+      <version>0.64.8</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.furstenheim</groupId>
+      <artifactId>copy_down</artifactId>
+      <version>1.1</version>
     </dependency>
   </dependencies>
 
