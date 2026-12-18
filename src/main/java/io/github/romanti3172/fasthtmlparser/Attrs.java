@@ -233,6 +233,21 @@ final class Attrs {
         }
     }
 
+    /**
+     * The attribute name in lower case as .NET's ToLowerInvariant writes it: char by char, so the length stays
+     * (U+0130 is kept, as the invariant casing keeps it).
+     */
+    static String lowerName(String name) {
+        if (Chars.isLowerAscii(name)) return name;
+        StringBuilder b = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); ) {
+            int c = name.codePointAt(i);
+            b.appendCodePoint(c == 0x130 ? c : Character.toLowerCase(c));
+            i += Character.charCount(c);
+        }
+        return b.toString();
+    }
+
     /** Whether the element has the attribute, with or without a value. */
     static boolean hasAttribute(HtmlNode n, String name) {
         if (!attrRaw(n, name).isEmpty()) return true;

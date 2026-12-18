@@ -180,6 +180,27 @@ public final class HtmlNode {
         return out;
     }
 
+    /**
+     * All attributes of the tag in source order, as a browser reads them: names in lower case, values decoded, and
+     * of attributes with the same name only the first one ({@code <a id=1 ID=2>} has one id, "1"). Empty for a
+     * comment, a doctype or an XML declaration. {@link #attrs()} gives the names and values as written.
+     */
+    public List<TagAttribute> attributes() {
+        List<TagAttribute> list = new ArrayList<>();
+        if (!CssQuery.isElement(this)) return list;
+        Attrs.Scanner s = new Attrs.Scanner(this);
+        next:
+        while (s.next()) {
+            String name = s.name();
+            for (TagAttribute a : list) {
+                if (Chars.equalFold(name, a.name())) continue next;
+            }
+            list.add(new TagAttribute(Attrs.lowerName(name), Decode.decode(s.rawValue(), true), document, s.valueStart,
+                s.valueLength));
+        }
+        return list;
+    }
+
     /** The link a browser follows: href decoded and made absolute against the page URL; an empty or missing href gives the page URL. */
     public String href() {
         return Links.correctLink(Attrs.attrRaw(this, Attr.HREF), document.url(), document.base);
@@ -354,6 +375,21 @@ public final class HtmlNode {
     public String xpathValue(String expression) {
         String v = XPathQuery.cached(expression).valueFrom(this);
         return v == null ? "" : v;
+    }
+
+    // ----- forms -----
+
+    /**
+     * The form of the tag: the tag itself when it is a {@code <form>}; for a control with {@code form="id"} the form
+     * with that id; otherwise the nearest enclosing {@code <form>}. Null when there is none.
+     */
+    public HtmlForm form() {
+        return HtmlForm.of(this);
+    }
+
+    /** The forms inside this tag, in document order. */
+    public List<HtmlForm> forms() {
+        return HtmlForm.toForms(findAll(Query.by(Tag.FORM)));
     }
 
     // <shortcuts node>
