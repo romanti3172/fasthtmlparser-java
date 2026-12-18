@@ -165,6 +165,158 @@ class FeatureConformanceTest {
         return d;
     }
 
+    /**
+     * JsonLd(): every field (items with their types, id, position, value and what each getter gives for each
+     * property; the positions of the errors; findAll and findById for every type and id of the page). Compared as
+     * JSON values: the order of properties is kept and numbers are compared by their text.
+     */
+    @TestFactory
+    Stream<DynamicTest> jsonLd() throws IOException {
+        return pages().stream().map(page -> DynamicTest.dynamicTest(page[1].getFileName().toString(), () -> {
+            String source = Files.readString(page[0], StandardCharsets.UTF_8);
+            JsonValue want = JsonValue.parse(Files.readString(page[1], StandardCharsets.UTF_8)).get("jsonLd");
+            JsonValue got = jsonLdDump(HtmlDocument.parse(source, ConformanceTest.PAGE_URL).jsonLd(), byteOffsets(source));
+            List<String> problems = new ArrayList<>();
+            for (String field : Arrays.asList("items", "errors", "findAll", "findById")) {
+                if (want == null || want.get(field) == null) {
+                    problems.add("jsonLd." + field + ": missing in the expected data");
+                    continue;
+                }
+                JsonValue w = want.get(field);
+                JsonValue g = got.get(field);
+                if (field.equals("items") && w.size() == g.size()) {
+                    for (int i = 0; i < w.size(); i++) {
+                        if (!w.at(i).equals(g.at(i))) {
+                            for (Map.Entry<String, JsonValue> e : w.at(i).properties()) {
+                                if (!e.getValue().equals(g.at(i).get(e.getKey()))) {
+                                    problems.add("jsonLd.items[" + i + "]." + e.getKey() + ":\n" + firstDifference(String.valueOf(g.at(i).get(e.getKey())), e.getValue().toString()));
+                                }
+                            }
+                        }
+                    }
+                } else if (!w.equals(g)) {
+                    problems.add("jsonLd." + field + ":\n" + firstDifference(g.toString(), w.toString()));
+                }
+            }
+            assertTrue(problems.isEmpty(), String.join("\n", problems));
+        }));
+    }
+
+    /** The UTF-8 offset of every char index of the source, as Features.cs writes positions. */
+    static int[] byteOffsets(String source) {
+        int[] offsets = new int[source.length() + 1];
+        int bytes = 0;
+        for (int i = 0; i < source.length(); i++) {
+            offsets[i] = bytes;
+            char c = source.charAt(i);
+            if (c < 0x80) bytes += 1;
+            else if (c < 0x800) bytes += 2;
+            else if (Character.isHighSurrogate(c) && i + 1 < source.length() && Character.isLowSurrogate(source.charAt(i + 1))) {
+                offsets[++i] = bytes + 2;
+                bytes += 4;
+            } else bytes += 3;
+        }
+        offsets[source.length()] = bytes;
+        return offsets;
+    }
+
+    /** What Features.cs writes for JsonLd(), as a JSON value. */
+    static JsonValue jsonLdDump(StructuredData data, int[] bytes) {
+        List<JsonValue> items = new ArrayList<>();
+        for (StructuredItem item : data.items()) {
+            List<String> names = new ArrayList<>();
+            List<JsonValue> getters = new ArrayList<>();
+            for (Map.Entry<String, JsonValue> property : item.value().properties()) {
+                String name = property.getKey();
+                if (names.contains(name)) continue; // a repeated property: the getters read the last one
+                names.add(name);
+                java.math.BigDecimal decimal = item.getDecimal(name);
+                List<JsonValue> found = new ArrayList<>();
+                for (StructuredItem i : item.getItems(name)) found.add(shortItem(i));
+                getters.add(obj(
+                    "string", str(item.getString(name)),
+                    "strings", strings(item.getStrings(name)),
+                    "decimal", str(decimal == null ? null : decimal.toPlainString()),
+                    "url", str(item.getUrl(name)),
+                    "urls", strings(item.getUrls(name)),
+                    "items", JsonValue.array(found)));
+            }
+            items.add(obj(
+                "types", strings(item.types()),
+                "id", str(item.id()),
+                "position", JsonValue.number(String.valueOf(bytes[item.position()])),
+                "value", item.value(),
+                "getters", JsonValue.object(names, getters)));
+        }
+
+        List<JsonValue> errors = new ArrayList<>();
+        for (StructuredDataError e : data.errors()) errors.add(JsonValue.number(String.valueOf(bytes[e.position()])));
+
+        java.util.TreeSet<String> types = new java.util.TreeSet<>();
+        java.util.TreeSet<String> ids = new java.util.TreeSet<>();
+        for (StructuredItem item : data.items()) collect(item.value(), types, ids, 0);
+        List<String> typeNames = new ArrayList<>(types);
+        List<JsonValue> found = new ArrayList<>();
+        for (String type : typeNames) {
+            List<JsonValue> list = new ArrayList<>();
+            for (StructuredItem i : data.findAll(type)) list.add(shortItem(i));
+            found.add(JsonValue.array(list));
+        }
+        List<String> idNames = new ArrayList<>(ids);
+        List<JsonValue> byId = new ArrayList<>();
+        for (String id : idNames) {
+            StructuredItem i = data.findById(id);
+            byId.add(i == null ? JsonValue.NULL : shortItem(i));
+        }
+        return obj("items", JsonValue.array(items), "errors", JsonValue.array(errors),
+            "findAll", JsonValue.object(typeNames, found), "findById", JsonValue.object(idNames, byId));
+    }
+
+    static JsonValue shortItem(StructuredItem item) {
+        return obj("types", strings(item.types()), "id", str(item.id()), "value", item.value());
+    }
+
+    static void collect(JsonValue value, java.util.Set<String> types, java.util.Set<String> ids, int depth) {
+        if (depth > 64) return;
+        if (value.isArray()) {
+            for (JsonValue v : value.items()) collect(v, types, ids, depth + 1);
+            return;
+        }
+        if (!value.isObject()) return;
+        for (Map.Entry<String, JsonValue> p : value.properties()) {
+            if (p.getKey().equals("@type")) {
+                if (p.getValue().isString()) types.add(p.getValue().asString());
+                else if (p.getValue().isArray()) {
+                    for (JsonValue t : p.getValue().items()) if (t.isString()) types.add(t.asString());
+                }
+            } else if (p.getKey().equals("@id") && p.getValue().isString()) {
+                ids.add(p.getValue().asString());
+            } else {
+                collect(p.getValue(), types, ids, depth + 1);
+            }
+        }
+    }
+
+    static JsonValue str(String s) {
+        return s == null ? JsonValue.NULL : JsonValue.string(s);
+    }
+
+    static JsonValue strings(List<String> list) {
+        List<JsonValue> values = new ArrayList<>();
+        for (String s : list) values.add(JsonValue.string(s));
+        return JsonValue.array(values);
+    }
+
+    static JsonValue obj(Object... pairs) {
+        List<String> names = new ArrayList<>();
+        List<JsonValue> values = new ArrayList<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            names.add((String) pairs[i]);
+            values.add((JsonValue) pairs[i + 1]);
+        }
+        return JsonValue.object(names, values);
+    }
+
     /** Where two texts part, with some context. */
     static String firstDifference(String got, String want) {
         int i = 0;
@@ -235,14 +387,19 @@ class FeatureConformanceTest {
         long attributes = 0;
         long forms = 0;
         long formOf = 0;
+        long jsonLdItems = 0;
+        long jsonLdErrors = 0;
         for (Path[] page : pages()) {
             Map<String, Object> want = (Map<String, Object>) MiniJson.parse(Files.readString(page[1], StandardCharsets.UTF_8));
             attributes += ((List<Object>) want.get("attributes")).size();
             forms += ((List<Object>) want.get("forms")).size();
             formOf += ((List<Object>) want.get("formOf")).size();
+            Map<String, Object> jsonLd = (Map<String, Object>) want.get("jsonLd");
+            jsonLdItems += ((List<Object>) jsonLd.get("items")).size();
+            jsonLdErrors += ((List<Object>) jsonLd.get("errors")).size();
         }
         System.out.println("feature conformance: " + pages().size() + " pages, " + attributes + " tags with attributes, "
-            + forms + " forms, " + formOf + " tags with a form");
-        assertTrue(attributes > 10000 && forms > 100 && formOf > 500);
+            + forms + " forms, " + formOf + " tags with a form, " + jsonLdItems + " JSON-LD items, " + jsonLdErrors + " JSON-LD errors");
+        assertTrue(attributes > 10000 && forms > 100 && formOf > 500 && jsonLdItems > 50 && jsonLdErrors > 5);
     }
 }

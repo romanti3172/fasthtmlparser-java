@@ -7,7 +7,8 @@
   <!-- Benchmarks against other Java HTML parsers. Install the library first (mvn install -DskipTests in ..), then:
        mvn -q compile exec:java
        mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   (HTML to Markdown)
-       mvn -q compile exec:java -Dexec.mainClass=bench.SanitizeBench   (HTML sanitizer) -->
+       mvn -q compile exec:java -Dexec.mainClass=bench.SanitizeBench   (HTML sanitizer)
+       mvn -q compile exec:java -Dexec.mainClass=bench.JsonLdBench     (JSON-LD; pages in bench/local) -->
   <groupId>io.github.romanti3172</groupId>
   <artifactId>fasthtmlparser-bench</artifactId>
   <version>0</version>
@@ -24,6 +25,12 @@
       <groupId>io.github.romanti3172</groupId>
       <artifactId>fasthtmlparser</artifactId>
       <version>0.1.5</version>
+    </dependency>
+    <!-- JsonLdBench: the usual Java way to read the JSON of a block -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.18.2</version>
     </dependency>
     <dependency>
       <groupId>org.jsoup</groupId>
