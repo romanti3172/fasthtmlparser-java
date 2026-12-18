@@ -179,7 +179,18 @@ API: `HtmlDocument.markdown()`, `HtmlNode.markdown()` (the tag with its content)
 (`links(false)` keeps only the text of links, `images(false)` leaves images out), and `Html.toMarkdown(html)` for a
 fragment (null for null or empty input; links stay as written).
 
-BENCH_PLACEHOLDER
+HTML to Markdown, parse and convert (`bench/MarkdownBench`, Java 21, median time per call and the memory allocated
+per call), against [flexmark-html2md-converter](https://github.com/vsch/flexmark-java) and
+[CopyDown](https://github.com/furstenheim/copy-down) (a port of Turndown, on jsoup). fasthtmlparser parses with the
+page URL and makes the links absolute, which the others do not do:
+
+| Page | fasthtmlparser | memory | flexmark-html2md | memory | CopyDown (jsoup) | memory |
+|---|---:|---:|---:|---:|---:|---:|
+| quotes, 11 KB | **79 μs** | **53 KB** | 1.04 ms | 400 KB | 3.27 ms | 3.9 MB |
+| tables, 22 KB | **90 μs** | **66 KB** | 1.31 ms | 749 KB | 4.05 ms | 5.8 MB |
+| laptops, 38 KB | **146 μs** | **103 KB** | 1.86 ms | 918 KB | 6.00 ms | 7.8 MB |
+| books, 51 KB | **227 μs** | **128 KB** | 3.58 ms | 1.4 MB | 16.32 ms | 10.7 MB |
+| books x10, 510 KB | **2.27 ms** | **1.2 MB** | 36.75 ms | 13.5 MB | 731.87 ms | 192.8 MB |
 
 ## Same results as the .NET version
 

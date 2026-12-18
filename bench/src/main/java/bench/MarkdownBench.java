@@ -53,15 +53,17 @@ public final class MarkdownBench {
         FlexmarkHtmlConverter flexmark = FlexmarkHtmlConverter.builder().build();
         CopyDown copyDown = new CopyDown();
         Map<String, Function<String, String>> converters = new LinkedHashMap<>();
-        converters.put("fasthtmlparser", p -> HtmlDocument.parse(p).markdown());
+        // with the page URL: the links are made absolute, which the others do not do
+        converters.put("fasthtmlparser", null);
         converters.put("flexmark-html2md", flexmark::convert);
         converters.put("CopyDown (jsoup)", copyDown::convert);
 
         // every converter gives Markdown with the text of the page
         for (String[] page : pages) {
+            converters.put("fasthtmlparser", p -> HtmlDocument.parse(p, page[2]).markdown());
             for (Map.Entry<String, Function<String, String>> c : converters.entrySet()) {
                 String md = c.getValue().apply(page[1]);
-                if (md == null || !md.contains(page[0].startsWith("quotes") ? "Einstein" : page[0].startsWith("tables") ? "Larry" : page[0].startsWith("laptops") ? "Lenovo" : "Light in the"))
+                if (md == null || !md.contains(page[0].startsWith("quotes") ? "Einstein" : page[0].startsWith("tables") ? "Larry" : page[0].startsWith("laptops") ? "Packard" : "Light in the"))
                     throw new AssertionError(c.getKey() + " on " + page[0] + ": the text is missing");
             }
         }
@@ -71,6 +73,7 @@ public final class MarkdownBench {
         System.out.println("| Page | " + converters.keySet().stream().map(k -> k + " | memory").collect(Collectors.joining(" | ")) + " |");
         System.out.println("|---|" + converters.keySet().stream().map(k -> "---:|---:").collect(Collectors.joining("|")) + "|");
         for (String[] page : pages) {
+            converters.put("fasthtmlparser", p -> HtmlDocument.parse(p, page[2]).markdown());
             List<String> cells = new ArrayList<>();
             for (Function<String, String> convert : converters.values()) {
                 cells.add(Bench.fmt(Bench.measure(() -> convert.apply(page[1]), seconds)));

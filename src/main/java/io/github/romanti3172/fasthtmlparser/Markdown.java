@@ -566,16 +566,37 @@ final class Markdown {
     private void text(int from, int to) {
         if (to <= from || gap) return;
 
-        String s = source;
-        for (int k = from; k < to; k++) {
-            char c = s.charAt(k);
-            if (c == '<' || c == '&') {
-                int length = clean(from, to);
-                writeText(new String(scratch, 0, length), 0, length);
-                return;
-            }
+        if (nextMarkup(from) < to) {
+            int length = clean(from, to);
+            writeText(new String(scratch, 0, length), 0, length);
+            return;
         }
-        writeText(s, from, to);
+        writeText(source, from, to);
+    }
+
+    // The next '<' and '&' at or after the last position asked for (source.length(): none). Texts are read in the
+    // order of the page, so each search starts past the last one found: the searches read the page once in all.
+    private int nextLt = -1;
+    private int nextAmp = -1;
+    private int searchedFrom;
+
+    /** The position of the first '<' or '&amp;' at or after from. */
+    private int nextMarkup(int from) {
+        if (from < searchedFrom) {
+            // a text before the last one (not in the order of the page): search again
+            nextLt = -1;
+            nextAmp = -1;
+        }
+        searchedFrom = from;
+        if (nextLt < from) {
+            nextLt = source.indexOf('<', from);
+            if (nextLt < 0) nextLt = source.length();
+        }
+        if (nextAmp < from) {
+            nextAmp = source.indexOf('&', from);
+            if (nextAmp < 0) nextAmp = source.length();
+        }
+        return Math.min(nextLt, nextAmp);
     }
 
     /**
