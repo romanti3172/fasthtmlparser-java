@@ -17,12 +17,22 @@ jobs:
         java: [17, 21, 25]
     steps:
       - uses: actions/checkout@v4
+      # the test pages of Mozilla Readability (Apache License 2.0), for ArticleTest: what .NET gives for them is in
+      # testdata/features/expected-articles; the commit whose 130 pages that data was made from
+      - uses: actions/checkout@v4
+        with:
+          repository: mozilla/readability
+          ref: ab4027a8b37669745016869a37a504727992b2ba
+          path: readability
+          sparse-checkout: test/test-pages
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
       - run: mvn -B verify
+        env:
+          FHP_READABILITY_PAGES: ${{ github.workspace }}/readability/test/test-pages
 
   # the tables and shortcuts generated from the C# sources are up to date
   generated:

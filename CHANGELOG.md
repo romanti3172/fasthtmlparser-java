@@ -53,6 +53,17 @@ Bringing the port up to z3l.FastHtmlParser 1.9 (to be released as 1.10.0 with th
   (`FeatureConformanceTest`), plus the .NET JSON-LD unit cases (`JsonLdTest`).
 - `bench/JsonLdBench`: JSON-LD against jsoup + Jackson and a regular expression + Jackson (Jackson is a bench-only
   dependency).
+- Article extraction, a port of the .NET `Article()` and `IsProbablyReadable()` (Mozilla Readability's method):
+  `HtmlDocument.article()` and `Html.article(html, url)` give a `ReadableArticle` with `title()`, `byline()`,
+  `excerpt()`, `siteName()`, `publishedTime()`, `image()` (from JSON-LD, without following `{"@id"}` references, then
+  the meta tags, then the page), `language()`, `content()` (clean HTML written by the sanitizer, lazy images and links
+  absolute), `textContent()`, `markdown()` and `length()`; `HtmlDocument.isProbablyReadable()` (also with its two
+  limits) and `Html.isProbablyReadable(html)` are the quick test. The page is not changed: removed parts are marked in
+  the tag list, the text is counted in one pass, linear time on hostile markup.
+- Conformance with .NET for `article()` and `isProbablyReadable()`: every field on all 613 feature pages and on the
+  130 test pages of Mozilla Readability (`FeatureConformanceTest`, `ArticleTest`; CI checks out mozilla/readability at
+  a pinned commit for the pages), plus the .NET article unit and hardening cases.
+- `bench/ReadabilityBench`: `article()` against Readability4J (a bench-only dependency) on the Mozilla test pages.
 
 ### Fixed
 

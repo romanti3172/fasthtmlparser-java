@@ -8,7 +8,8 @@
        mvn -q compile exec:java
        mvn -q compile exec:java -Dexec.mainClass=bench.MarkdownBench   (HTML to Markdown)
        mvn -q compile exec:java -Dexec.mainClass=bench.SanitizeBench   (HTML sanitizer)
-       mvn -q compile exec:java -Dexec.mainClass=bench.JsonLdBench     (JSON-LD; pages in bench/local) -->
+       mvn -q compile exec:java -Dexec.mainClass=bench.JsonLdBench     (JSON-LD; pages in bench/local)
+       mvn -q compile exec:java -Dexec.mainClass=bench.ReadabilityBench (article; FHP_READABILITY_PAGES) -->
   <groupId>io.github.romanti3172</groupId>
   <artifactId>fasthtmlparser-bench</artifactId>
   <version>0</version>
@@ -68,6 +69,12 @@
       <groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
       <artifactId>owasp-java-html-sanitizer</artifactId>
       <version>20240325.1</version>
+    </dependency>
+    <!-- ReadabilityBench: Mozilla's Readability ported to Kotlin/Java on jsoup -->
+    <dependency>
+      <groupId>net.dankito.readability4j</groupId>
+      <artifactId>readability4j</artifactId>
+      <version>1.0.8</version>
     </dependency>
   </dependencies>
 

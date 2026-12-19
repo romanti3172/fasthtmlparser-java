@@ -67,3 +67,21 @@ Java 21.0.13 (OpenJDK 64-Bit Server VM); median time per call (HTML to the JSON 
 | theverge, 208 KB | 368 μs | 177 KB | 4.02 ms | 1.8 MB | 2.06 ms | 82 KB |
 | wikipedia-2, 1016 KB | 2.16 ms | 717 KB | 22.40 ms | 4.3 MB | 9.18 ms | 7 KB |
 | wikipedia-jsonld, 172 KB | 458 μs | 133 KB | 4.55 ms | 824 KB | 1.60 ms | 4 KB |
+
+Article (`mvn -q compile exec:java -Dexec.mainClass=bench.ReadabilityBench`, the test pages of Mozilla Readability in
+`FHP_READABILITY_PAGES`), parse + article against Readability4J 1.0.8 (Readability.js ported to Kotlin on jsoup).
+Readability4J finds no article on `mercurial`. Crux 5 is left out: it reads the metadata of a page but no longer
+extracts the article.
+
+Java 21.0.13 (OpenJDK 64-Bit Server VM); median time per call (parse + article), and the memory allocated per call
+
+| Page | fasthtmlparser | memory | Readability4J | memory |
+|---|---:|---:|---:|---:|
+| all 130 pages, 24.4 MB | 239.19 ms | 83.8 MB | 2578.92 ms | 901.8 MB |
+| wikipedia, 238 KB | 5.42 ms | 2.7 MB | 61.58 ms | 19.2 MB |
+| nytimes-1, 301 KB | 2.12 ms | 1.0 MB | 26.36 ms | 7.2 MB |
+| medium-1, 116 KB | 1.65 ms | 612 KB | 26.38 ms | 7.2 MB |
+| bbc-1, 257 KB | 1.71 ms | 654 KB | 20.40 ms | 6.0 MB |
+| ars-1, 54 KB | 620 μs | 282 KB | 7.14 ms | 1.6 MB |
+
+all 130 pages: fasthtmlparser parse only 47.73 ms, parse + isProbablyReadable() 56.97 ms (121 readable)
