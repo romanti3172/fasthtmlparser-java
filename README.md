@@ -19,12 +19,12 @@ The whole API is ported: the parser, attributes, HTML5 entities, visible text an
 <dependency>
   <groupId>io.github.romanti3172</groupId>
   <artifactId>fasthtmlparser</artifactId>
-  <version>0.1.5</version>
+  <version>1.10.0</version>
 </dependency>
 ```
 
 ```kotlin
-implementation("io.github.romanti3172:fasthtmlparser:0.1.5")
+implementation("io.github.romanti3172:fasthtmlparser:1.10.0")
 ```
 
 No dependencies. Java 17 or later. Module name `io.github.romanti3172.fasthtmlparser`.

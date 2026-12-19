@@ -6,7 +6,7 @@
 
   <groupId>io.github.romanti3172</groupId>
   <artifactId>fasthtmlparser</artifactId>
-  <version>0.1.5</version>
+  <version>1.10.0</version>
   <packaging>jar</packaging>
 
   <name>fasthtmlparser</name>
