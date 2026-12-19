@@ -392,8 +392,8 @@ All pass, with one documented exception: on the page nested 600 levels deep, whe
 order of an unstable sort.
 
 Positions (`start()`, `end()`) are UTF-16 indexes into the source, as in Java strings and in .NET. Intended
-differences: `textLineBreaks()` and `ReadableArticle.textContent()` join lines with `"\n"` on every OS (.NET uses
-`Environment.NewLine`, so its `Length` counts 2 for each line break on Windows), and a missing
+differences: `textLineBreaks()` joins lines with `"\n"` on every OS (.NET uses `Environment.NewLine`; the article's
+`textContent()` and `length()` are the same as .NET's on every OS), and a missing
 value is `""` where .NET returns null. Links resolved against the page are written as .NET's `System.Uri` writes them
 (host in lower case, no default port, readable escapes); absolute links are returned as written.
 
