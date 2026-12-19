@@ -217,10 +217,7 @@ class FeatureConformanceTest {
     static final List<String> ARTICLE_FIELDS = Arrays.asList(
         "title", "byline", "excerpt", "siteName", "publishedTime", "image", "language", "content", "textContent", "length");
 
-    /**
-     * What differs from the probablyReadable and article of a feature dump. The data was made on Windows, where .NET's
-     * TextContent ends lines with "\r\n" (Features.cs writes them as "\n"): its length counts 2 for each, this port's 1.
-     */
+    /** What differs from the probablyReadable and article of a feature dump; length in UTF-16 code units. */
     @SuppressWarnings("unchecked")
     static List<String> articleProblems(HtmlDocument doc, Map<String, Object> want) {
         List<String> problems = new ArrayList<>();
@@ -248,11 +245,8 @@ class FeatureConformanceTest {
         got.put("content", article.content());
         got.put("textContent", article.textContent());
         got.put("length", (long) article.length());
-        String wantText = (String) w.get("textContent");
-        long newlines = wantText == null ? 0 : wantText.chars().filter(c -> c == '\n').count();
         for (String field : ARTICLE_FIELDS) {
             Object wantValue = w.get(field);
-            if (field.equals("length") && wantValue != null) wantValue = (Long) wantValue - newlines;
             if (!java.util.Objects.equals(got.get(field), wantValue)) {
                 problems.add("article." + field + ":\n" + firstDifference(String.valueOf(got.get(field)), String.valueOf(wantValue)));
             }
